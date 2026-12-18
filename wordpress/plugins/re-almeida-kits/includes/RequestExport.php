@@ -3,6 +3,13 @@ namespace ReAlmeida\Kits;
 defined('ABSPATH') || exit;
 
 final class RequestExport {
+    private const COLUMNS = [
+        'Corrida' => 34, 'Data e hora do pedido' => 24, 'Matrícula / Inscrição / Pedido' => 33,
+        'CPF' => 18, 'Nome completo' => 37, 'Data de nascimento' => 23, 'Camisa / Chip' => 18,
+        'Quilometragem' => 19, 'Telefone de contato' => 23, 'Número de peito' => 20, 'Modalidade' => 18,
+        'Documentação' => 27, 'Situação da retirada' => 24, 'Data e hora da retirada' => 27, 'Retirado por' => 36,
+    ];
+
     public static function send(iterable $entries, bool $documents, array $scope = [], bool $pickupOnly = false): void {
         require_once ABSPATH . 'wp-admin/includes/file.php';
         require_once ABSPATH . 'wp-admin/includes/class-pclzip.php';
@@ -51,12 +58,34 @@ final class RequestExport {
 
     private static function workbook(string $directory, iterable $entries, array &$files, bool $pickupOnly): array {
         $content = [
-            '[Content_Types].xml' => '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/sheet.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
-            'workbook.xml' => '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Retiradas" sheetId="1" r:id="rId1"/></sheets></workbook>',
+            '[Content_Types].xml' => '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/sheet.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+            'workbook.xml' => '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets><sheet name="Retiradas" sheetId="1" r:id="rId1"/></sheets></workbook>',
         ];
         $relationships = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
         $content['.rels'] = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' . $relationships . 'officeDocument" Target="workbook.xml"/></Relationships>';
-        $content['workbook.xml.rels'] = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' . $relationships . 'worksheet" Target="sheet.xml"/></Relationships>';
+        $content['workbook.xml.rels'] = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' . $relationships . 'worksheet" Target="sheet.xml"/><Relationship Id="rId2" Type="' . $relationships . 'styles" Target="styles.xml"/></Relationships>';
+        $content['styles.xml'] = <<<'XML'
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+    <fonts count="2">
+        <font><sz val="11"/><name val="Calibri"/></font>
+        <font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font>
+    </fonts>
+    <fills count="4">
+        <fill><patternFill patternType="none"/></fill>
+        <fill><patternFill patternType="gray125"/></fill>
+        <fill><patternFill patternType="solid"><fgColor rgb="FF222222"/></patternFill></fill>
+        <fill><patternFill patternType="solid"><fgColor rgb="FFF0F0F0"/></patternFill></fill>
+    </fills>
+    <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+    <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+    <cellXfs count="3">
+        <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+        <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+        <xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>
+    </cellXfs>
+    <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>
+XML;
         foreach ($content as $name => $xml) {
             $file = $directory . '/' . $name;
             $files[] = ['filename' => $file, 'stored_filename' => str_ends_with($name, '.rels') ? '_rels/' . $name : $name];
@@ -67,35 +96,79 @@ final class RequestExport {
         $handle = fopen($sheet, 'xb');
         if (!$handle) throw new \RuntimeException('Falha ao criar a planilha.');
         try {
-            self::write($handle, '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>');
-            self::row($handle, ['Corrida', 'Participante', 'Titular', 'Modalidade', 'Inscrição', 'Número de peito', 'Documentos', 'Retirada', 'Pagamento confirmado', 'Tamanho', 'Voucher', 'Retirada UTC', 'Funcionário', 'Operação', 'Retirado por', 'Data e hora da retirada']);
-            foreach ($entries as $entry) {
-                $line = $entry['line'];
-                self::row($handle, [
-                    $line['race'], $line['participant'], $pickupOnly ? '' : $entry['holder'], $line['modality'], $pickupOnly ? '' : $entry['registration'], $line['bib'] ?? '',
-                    $pickupOnly ? '' : RequestOperations::DOCUMENTS[$line['documentStatus']], RequestOperations::PICKUP[$line['pickupStatus']],
-                    $pickupOnly ? '' : ($entry['order']->get_date_paid()?->date_i18n('d/m/Y H:i') ?? ''), $entry['item']['size'] ?? '',
-                    Vouchers::STATES[$entry['voucher']->state ?? 'blocked'], $entry['voucher']->collected_at ?? '', $pickupOnly ? '' : ($entry['voucher']->collected_by ?? ''), $pickupOnly ? '' : ($entry['voucher']->operation_id ?? ''),
-                    PickupStaff::collectedBy($entry['voucher']),
-                    !empty($entry['voucher']->collected_at) ? get_date_from_gmt($entry['voucher']->collected_at, 'd/m/Y H:i:s') : '',
-                ]);
+            self::write($handle, '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                . '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
+                . '<selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><cols>');
+            foreach (array_values(self::COLUMNS) as $index => $width) {
+                $column = $index + 1;
+                self::write($handle, sprintf('<col min="%d" max="%d" width="%d" customWidth="1"/>', $column, $column, $width));
             }
-            self::write($handle, '</sheetData></worksheet>');
+            self::write($handle, '</cols><sheetData>');
+            self::row($handle, 1, array_keys(self::COLUMNS), 1);
+
+            $rows = [];
+            foreach ($entries as $entry) {
+                if (!RequestQueue::paid($entry['order'])) continue;
+                $line = $entry['line'];
+                $rows[] = [
+                    'sort' => [strtolower(remove_accents($line['race'], 'pt_BR')), (string) $line['raceId'],
+                        strtolower(remove_accents($line['participant'], 'pt_BR'))],
+                    'values' => self::values($entry, $pickupOnly),
+                ];
+            }
+            usort($rows, static fn(array $left, array $right): int => $left['sort'] <=> $right['sort']);
+            foreach ($rows as $index => $row) {
+                self::row($handle, $index + 2, $row['values'], $index % 2 === 0 ? 2 : 0);
+            }
+            self::write($handle, '</sheetData><autoFilter ref="A1:O' . (count($rows) + 1) . '"/></worksheet>');
         } finally {
             fclose($handle);
         }
         return $files;
     }
 
+    private static function values(array $entry, bool $pickupOnly): array {
+        $line = $entry['line'];
+        $item = $entry['item'];
+        $person = $entry['person'];
+        $order = $entry['order'];
+        $voucher = $entry['voucher'];
+        $appai = $line['modality'] === 'appai';
+        $identifier = trim($appai ? ($item['membership'] ?? '') : $entry['registration']);
+        $size = $item['size'] ?? $line['size'] ?? '';
+        $chip = $appai ? ($item['kit'] ?? '') === 'numero'
+            : $size === '' && preg_match('/\bchip\b/i', $item['kitType'] ?? $line['kitType'] ?? '');
+        $created = $pickupOnly ? null : $order->get_date_created();
+        $birth = $pickupOnly ? '' : Identity::birthDate($person['birthDate'] ?? '');
+        return [
+            $line['race'],
+            $created ? wp_date('d/m/Y H:i', $created->getTimestamp()) : '',
+            $pickupOnly ? '' : ($identifier !== '' ? $identifier : $order->get_order_number()),
+            $pickupOnly ? '' : ($entry['cpf'] ?: ($line['cpf'] ?? '')),
+            $line['participant'],
+            $birth !== '' ? implode('/', array_reverse(explode('-', $birth))) : '',
+            $chip ? 'CHIP' : $size,
+            $pickupOnly ? '' : ($line['distance'] ?? $item['distance'] ?? ''),
+            $pickupOnly ? '' : ($person['phone'] ?? ''),
+            $line['bib'] ?? '',
+            $appai ? 'Kit APPAI' : 'Kit Oficial',
+            $pickupOnly ? '' : (RequestOperations::DOCUMENTS[$line['documentStatus']] ?? ''),
+            RequestOperations::PICKUP[$line['pickupStatus']] ?? '',
+            !empty($voucher->collected_at) ? get_date_from_gmt($voucher->collected_at, 'd/m/Y H:i:s') : '',
+            PickupStaff::collectedBy($voucher),
+        ];
+    }
+
     private static function write($handle, string $value): void {
         if (fwrite($handle, $value) !== strlen($value)) throw new \RuntimeException('Falha ao escrever a planilha.');
     }
 
-    private static function row($handle, array $values): void {
-        $xml = '<row>';
-        foreach ($values as $value) {
+    private static function row($handle, int $number, array $values, int $style): void {
+        $xml = '<row r="' . $number . '">';
+        foreach ($values as $index => $value) {
             $text = htmlspecialchars((string) $value, ENT_XML1 | ENT_QUOTES | ENT_SUBSTITUTE | ENT_DISALLOWED, 'UTF-8');
-            $xml .= '<c t="inlineStr"><is><t xml:space="preserve">' . $text . '</t></is></c>';
+            $cell = chr(ord('A') + $index) . $number;
+            $xml .= '<c r="' . $cell . '" s="' . $style . '" t="inlineStr"><is><t xml:space="preserve">' . $text . '</t></is></c>';
         }
         self::write($handle, $xml . '</row>');
     }

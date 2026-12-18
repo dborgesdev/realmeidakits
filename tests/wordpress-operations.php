@@ -13,9 +13,12 @@ if (($argv[2] ?? '') === 'xlsx') {
         return '';
     });
     $order = new WC_Order();
+    $order->set_status('processing');
+    $order->set_date_paid(time());
     RequestExport::send([[
-        'line' => ['race' => 'Corrida de teste', 'participant' => '=1+1', 'modality' => 'oficial', 'documentStatus' => 'not_required', 'pickupStatus' => 'pending'],
+        'line' => ['raceId' => 1, 'race' => 'DEMONSTRAÇÃO', 'participant' => '=1+1', 'modality' => 'oficial', 'documentStatus' => 'not_required', 'pickupStatus' => 'pending'],
         'holder' => 'Titular sintético', 'registration' => '00012', 'order' => $order, 'item' => ['size' => 'M'],
+        'person' => [], 'cpf' => '', 'voucher' => null,
     ]], false);
 }
 $admin = (int) (get_users(['role' => 'administrator', 'number' => 1, 'fields' => 'ID'])[0] ?? 0);
