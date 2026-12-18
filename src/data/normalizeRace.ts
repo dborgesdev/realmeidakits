@@ -128,6 +128,10 @@ export function normalizeRace(value: unknown, apiUrl?: string): Race {
           return {
             id: nonempty(k.id),
             label: nonempty(k.label),
+            cardAdditionalCents:
+              k.cardAdditionalCents == null
+                ? null
+                : integer(k.cardAdditionalCents),
             additionalCents:
               k.additionalCents === undefined ? 0 : integer(k.additionalCents),
           };
@@ -167,6 +171,9 @@ export function normalizeRace(value: unknown, apiUrl?: string): Race {
         pickupLocations: pickups.map((p) => p.label),
         pickupDetails: pickups,
         kitTypes: kits.map((k) => k.label),
+        cardKitAdditions: Object.fromEntries(
+          kits.map((k) => [k.label, k.cardAdditionalCents]),
+        ),
         ...(kits.some((k) => k.additionalCents !== 0)
           ? {
               kitAdditions: Object.fromEntries(
@@ -220,6 +227,9 @@ export function normalizeRace(value: unknown, apiUrl?: string): Race {
     whatsappUrl: string(r.whatsappUrl),
     source: "wordpress",
     priceCents: r.priceCents === null ? null : integer(r.priceCents),
+    ...(r.cardPrices === undefined
+      ? {}
+      : { cardPrices: readPrices(r.cardPrices) }),
     ...(r.prices === undefined ? {} : { prices: readPrices(r.prices) }),
   };
 }

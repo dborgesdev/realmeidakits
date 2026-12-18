@@ -266,6 +266,13 @@ final class PrivateDocumentStore {
         return is_string($prefix) && str_starts_with($prefix, '%PDF-') && is_string($tail) && str_contains($tail, '%%EOF');
     }
 
+    public static function missing(int $owner, string $token): bool {
+        $record = self::record($owner, $token);
+        if (!$record) return true;
+        $root = self::recordRoot($record);
+        return $root !== null && !is_file($root . DIRECTORY_SEPARATOR . $token);
+    }
+
     public static function open(int $owner, string $token) {
         $record = self::record($owner, $token);
         $root = $record ? self::recordRoot($record) : null;

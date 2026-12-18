@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import PersonalIdentity from "../components/account/PersonalIdentity";
 import OrderHistory from "../components/account/OrderHistory";
+import DiscardDraft from "../components/flow/DiscardDraft";
 import DraftStatus from "../components/flow/DraftStatus";
 import { useRequest } from "../state/RequestContext";
 import { useAccount } from "../state/AccountContext";
@@ -15,7 +16,7 @@ import PersonForm from "../components/account/PersonForm";
 import ParticipantDirectory from "../components/account/ParticipantDirectory";
 export default function AccountPage() {
   const account = useAccount();
-  const { draft, stage, persistence, restart } = useRequest();
+  const { draft, stage, persistence } = useRequest();
   const [params] = useSearchParams();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -165,31 +166,17 @@ export default function AccountPage() {
                     Retomar solicitação
                   </Link>
                 )}
-                <button
-                  type="button"
-                  className="button secondary"
-                  onClick={async () => {
-                    if (
-                      persistence.submitted ||
-                      !draft.selectedRaceIds.length ||
-                      window.confirm(
-                        "Descartar o rascunho atual e iniciar uma nova solicitação?",
-                      )
-                    )
-                      try {
-                        await restart();
-                        window.location.assign("/corridas");
-                      } catch (cause) {
-                        setError(
-                          cause instanceof Error
-                            ? cause.message
-                            : "Não foi possível iniciar outra solicitação.",
-                        );
-                      }
-                  }}
-                >
-                  Nova solicitação
-                </button>
+                {persistence.submitted || !draft.selectedRaceIds.length ? (
+                  <Link
+                    className="button secondary"
+                    reloadDocument
+                    to="/corridas"
+                  >
+                    Nova solicitação
+                  </Link>
+                ) : (
+                  persistence.status !== "error" && <DiscardDraft />
+                )}
               </div>
             )}
           </section>

@@ -3,7 +3,7 @@ namespace ReAlmeida\Kits;
 defined('ABSPATH') || exit;
 
 final class RequestExport {
-    public static function send(iterable $entries, bool $documents): void {
+    public static function send(iterable $entries, bool $documents, array $scope = [], bool $pickupOnly = false): void {
         require_once ABSPATH . 'wp-admin/includes/file.php';
         require_once ABSPATH . 'wp-admin/includes/class-pclzip.php';
         $temporary = realpath(sys_get_temp_dir());
@@ -20,7 +20,7 @@ final class RequestExport {
         $archive = $directory . '/export.zip';
         $error = null;
         try {
-            $files = $documents ? self::documentFiles($directory, $entries, $files) : self::workbook($directory, $entries, $files);
+            $files = $documents ? self::documentFiles($directory, $entries, $files) : self::workbook($directory, $entries, $files, $pickupOnly);
             if (!$files) throw new \RuntimeException('Nenhum arquivo autorizado encontrado.');
             $zip = new \PclZip($archive);
             $entries = array_map(static fn($file) => is_array($file)
@@ -29,6 +29,8 @@ final class RequestExport {
             if (!$zip->create($entries, PCLZIP_OPT_REMOVE_PATH, $directory, PCLZIP_OPT_NO_COMPRESSION)) {
                 throw new \RuntimeException('Não foi possível gerar o pacote.');
             }
+            if ($scope && !PickupStaff::log($scope)) throw new \RuntimeException('Não foi possível registrar a exportação.');
+            nocache_headers();
             header('Content-Type: ' . ($documents ? 'application/zip' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'));
             header('Content-Disposition: attachment; filename="retiradas.' . ($documents ? 'zip' : 'xlsx') . '"');
             header('X-Content-Type-Options: nosniff');
@@ -47,7 +49,7 @@ final class RequestExport {
         exit;
     }
 
-    private static function workbook(string $directory, iterable $entries, array &$files): array {
+    private static function workbook(string $directory, iterable $entries, array &$files, bool $pickupOnly): array {
         $content = [
             '[Content_Types].xml' => '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/sheet.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
             'workbook.xml' => '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Retiradas" sheetId="1" r:id="rId1"/></sheets></workbook>',
@@ -66,14 +68,16 @@ final class RequestExport {
         if (!$handle) throw new \RuntimeException('Falha ao criar a planilha.');
         try {
             self::write($handle, '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>');
-            self::row($handle, ['Corrida', 'Participante', 'Titular', 'Modalidade', 'Inscrição', 'Número de peito', 'Documentos', 'Retirada', 'Pagamento confirmado', 'Tamanho', 'Voucher', 'Retirada UTC', 'Funcionário', 'Operação']);
+            self::row($handle, ['Corrida', 'Participante', 'Titular', 'Modalidade', 'Inscrição', 'Número de peito', 'Documentos', 'Retirada', 'Pagamento confirmado', 'Tamanho', 'Voucher', 'Retirada UTC', 'Funcionário', 'Operação', 'Retirado por', 'Data e hora da retirada']);
             foreach ($entries as $entry) {
                 $line = $entry['line'];
                 self::row($handle, [
-                    $line['race'], $line['participant'], $entry['holder'], $line['modality'], $entry['registration'], $line['bib'] ?? '',
-                    RequestOperations::DOCUMENTS[$line['documentStatus']], RequestOperations::PICKUP[$line['pickupStatus']],
-                    $entry['order']->get_date_paid()?->date_i18n('d/m/Y H:i') ?? '', $entry['item']['size'] ?? '',
-                    Vouchers::STATES[$entry['voucher']->state ?? 'blocked'], $entry['voucher']->collected_at ?? '', $entry['voucher']->collected_by ?? '', $entry['voucher']->operation_id ?? '',
+                    $line['race'], $line['participant'], $pickupOnly ? '' : $entry['holder'], $line['modality'], $pickupOnly ? '' : $entry['registration'], $line['bib'] ?? '',
+                    $pickupOnly ? '' : RequestOperations::DOCUMENTS[$line['documentStatus']], RequestOperations::PICKUP[$line['pickupStatus']],
+                    $pickupOnly ? '' : ($entry['order']->get_date_paid()?->date_i18n('d/m/Y H:i') ?? ''), $entry['item']['size'] ?? '',
+                    Vouchers::STATES[$entry['voucher']->state ?? 'blocked'], $entry['voucher']->collected_at ?? '', $pickupOnly ? '' : ($entry['voucher']->collected_by ?? ''), $pickupOnly ? '' : ($entry['voucher']->operation_id ?? ''),
+                    PickupStaff::collectedBy($entry['voucher']),
+                    !empty($entry['voucher']->collected_at) ? get_date_from_gmt($entry['voucher']->collected_at, 'd/m/Y H:i:s') : '',
                 ]);
             }
             self::write($handle, '</sheetData></worksheet>');

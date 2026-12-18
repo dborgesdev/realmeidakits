@@ -17,6 +17,7 @@ final class ActionLinks {
     }
 
     public static function allowed(string $target): bool {
+        if (preg_match('#^/solicitacao/revisao\?pedido=[1-9][0-9]*$#D', $target)) return true;
         $adminPath = wp_parse_url(admin_url('admin-post.php'), PHP_URL_PATH);
         return (bool) preg_match('#^' . preg_quote($adminPath, '#') . '\?action=rak_open_voucher&request=[1-9][0-9]*&line=[0-9]+$#D', $target) ||
             (bool) preg_match('#^/conta\?pedido=[1-9][0-9]*(?:&documentos=[0-9]+)?(?:\#pedido-[1-9][0-9]*)?$#D', $target);

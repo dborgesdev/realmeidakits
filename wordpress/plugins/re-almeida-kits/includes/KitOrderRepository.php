@@ -53,6 +53,20 @@ final class KitOrderRepository {
         return $wpdb->update(Accounts::table('requests'), ['order_id' => $orderId], ['id' => $requestId, 'order_id' => null]) === 1;
     }
 
+    public static function discardUnattached(int $requestId): void {
+        global $wpdb;
+        $wpdb->delete(Accounts::table('requests'), ['id' => $requestId, 'order_id' => null]);
+    }
+
+    public static function replaceSnapshot(object $row, array $snapshot): bool {
+        global $wpdb;
+        $encoded = wp_json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($encoded === false) return false;
+        if ($encoded === $row->snapshot) return true;
+        return $wpdb->update(Accounts::table('requests'), ['snapshot' => $encoded],
+            ['id' => $row->id, 'order_id' => $row->order_id, 'snapshot' => $row->snapshot]) === 1;
+    }
+
     public static function rows(int $owner, int $before = 0): array {
         global $wpdb;
         $table = Accounts::table('requests');

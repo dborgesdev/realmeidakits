@@ -95,6 +95,8 @@ export function continuation(path: string | null) {
     )
   )
     return path;
+  if (path && /^\/solicitacao\/revisao\?pedido=[1-9][0-9]*$/.test(path))
+    return path;
   return path &&
     path.trim() === path &&
     /^\/(?:conta|solicitacao\/(?:pedido|responsavel|participantes|documentos|condicoes|revisao|pagamento|configuracao|identificacao|dados|confirmacao)|corridas(?:\/[a-z0-9-]+)?)$/.test(

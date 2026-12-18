@@ -1,4 +1,4 @@
-import { CalendarDays, MapPin, PackageCheck } from "lucide-react";
+import { CalendarDays, MapPin } from "lucide-react";
 import { Link } from "react-router-dom";
 import { asset } from "../data/assets";
 import type { Race } from "../types/domain";
@@ -49,12 +49,6 @@ export default function EventCard({ event }: { event: Race }) {
           <MapPin size={19} aria-hidden="true" />
           {event.location || "Local a confirmar"}
         </p>
-        {event.modalities.length > 0 && (
-          <p className="icon-line">
-            <PackageCheck size={19} aria-hidden="true" />
-            {event.modalities.map((m) => m.label).join(" · ")}
-          </p>
-        )}
         <div className="card-selection">
           <RaceSelectionButton event={event} />
         </div>

@@ -52,7 +52,19 @@ test("operational entry has no simulated completion, mock imports or alternate b
     new URL("../src/pages/RequestPage.tsx", import.meta.url),
     "utf8",
   );
-  assert.match(page, /<PaymentStep/);
+  assert.match(page, /<ReviewStep/);
+  assert.doesNotMatch(page, /<PaymentStep/);
+  assert.match(page, /pagamento: "revisao"/);
+  const review = readFileSync(
+    new URL("../src/components/flow/ReviewStep.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(review, /<CheckoutSummary/);
+  const checkout = readFileSync(
+    new URL("../src/components/flow/CheckoutSummary.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(checkout, /request<CreatedOrder>\("\/account\/orders", "POST"/);
   const vite = readFileSync(
     new URL("../vite.config.ts", import.meta.url),
     "utf8",

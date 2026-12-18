@@ -12,8 +12,8 @@ function expect_draft(bool $ok, string $message): void {
     echo 'OK ' . $message . PHP_EOL;
 }
 
-function draft_call(string $method, ?array $payload = null, bool $nonce = true): WP_REST_Response {
-    $request = new WP_REST_Request($method, '/re-almeida/v1/account/draft');
+function draft_call(string $method, ?array $payload = null, bool $nonce = true, string $suffix = ''): WP_REST_Response {
+    $request = new WP_REST_Request($method, '/re-almeida/v1/account/draft' . $suffix);
     if ($nonce) $request->set_header('X-WP-Nonce', wp_create_nonce('wp_rest'));
     if ($payload !== null) {
         $request->set_header('Content-Type', 'application/json');
@@ -28,6 +28,8 @@ function draft_login(int $id): void {
 }
 
 $users = [];
+$race = 0;
+$historical = 0;
 try {
     foreach (range(1, 2) as $index) {
         $id = wp_insert_user(['user_login' => 'rak-test-' . wp_generate_uuid4(), 'user_pass' => wp_generate_password(), 'role' => 'customer']);
@@ -50,14 +52,40 @@ try {
     $draft['participants'][0]['directoryId'] = PHP_INT_MAX;
     expect_draft(draft_call('PUT', ['version' => 1, 'draft' => $draft])->get_status() === 403, 'vínculo alheio rejeitado');
     unset($draft['participants'][0]['directoryId']);
-    $draft['stage'] = 'documentos';
+    $draft['stage'] = 'pagamento';
     $saved = draft_call('PUT', ['version' => 1, 'draft' => $draft]);
-    expect_draft($saved->get_status() === 200 && $saved->get_data()['version'] === 2, 'segunda gravação usa comparação da versão');
+    expect_draft($saved->get_status() === 200 && $saved->get_data()['version'] === 2 && $saved->get_data()['draft']['stage'] === 'revisao', 'etapa legada de pagamento é restaurada na revisão');
     draft_login($users[1]);
     expect_draft(draft_call('GET')->get_data() === ['version' => 0, 'draft' => null], 'outro titular não vê o rascunho');
     draft_login($users[0]);
     expect_draft(draft_call('GET')->get_data()['version'] === 2, 'nova sessão recupera o rascunho do titular');
+    expect_draft(draft_call('POST', ['version' => 1, 'discard' => true], true, '/reset')->get_status() === 409, 'descarte concorrente preserva a revisão atual');
+    $reset = draft_call('POST', ['version' => 2, 'discard' => true], true, '/reset');
+    expect_draft($reset->get_status() === 200 && $reset->get_data()['draft'] === null, 'descarte explícito elimina somente o rascunho');
+    expect_draft(draft_call('PUT', ['version' => 3, 'draft' => $draft])->get_status() === 200, 'uma nova solicitação pode ser gravada após o descarte');
+    $race = wp_insert_post(['post_type' => 'corrida', 'post_status' => 'publish', 'post_title' => 'DEMONSTRAÇÃO — referência de documento']);
+    $config = ReAlmeida\Kits\Schema::validate(['status' => 'open', 'priceCents' => 10000, 'officialEnabled' => true, 'appaiEnabled' => false, 'sizes' => [], 'shirtImageId' => 0,
+        'raceDate' => wp_date('Y-m-d', time() + DAY_IN_SECONDS), 'distances' => [['id' => 'demo', 'label' => '5 km', 'modality' => 'oficial']]]);
+    if (is_wp_error($config)) throw new RuntimeException($config->get_error_message());
+    ReAlmeida\Kits\Repository::save($race, $config);
+    $draft['selectedRaceIds'] = [(string) $race];
+    $draft['participants'][0]['items'] = [[
+        'raceId' => (string) $race, 'modality' => 'oficial', 'distance' => '5 km',
+        'documents' => ['requisito-removido' => str_repeat('a', 32), 'rak-personal-identity' => str_repeat('b', 32)],
+    ]];
+    $clean = draft_call('PUT', ['version' => 4, 'draft' => $draft]);
+    expect_draft($clean->get_status() === 200 && !(array) $clean->get_data()['draft']['participants'][0]['items'][0]['documents'] &&
+        $clean->get_data()['draft']['participants'][0]['items'][0]['distance'] === '5 km',
+        'referências obsoletas são descartadas e as demais escolhas são preservadas');
+
+    $current = ReAlmeida\Kits\RequestDrafts::load($users[0]);
+    $historical = ReAlmeida\Kits\KitOrderRepository::reserve($users[0], $current['key'], ['demo' => true]);
+    expect_draft($historical > 0 && draft_call('POST', ['version' => 5, 'discard' => true], true, '/reset')->get_status() === 409,
+        'uma solicitação já vinculada ao financeiro não pode ser descartada');
+
 } finally {
+    if ($historical) ReAlmeida\Kits\KitOrderRepository::discardUnattached($historical);
+    if ($race) wp_delete_post($race, true);
     wp_set_current_user(0);
     unset($_COOKIE[LOGGED_IN_COOKIE]);
     foreach ($users as $id) wp_delete_user($id);

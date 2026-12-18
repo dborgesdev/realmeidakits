@@ -19,7 +19,7 @@ export default function Modalities() {
             query: "oficial",
           },
           {
-            name: "Associado à APPAI",
+            name: "Kit APPAI",
             text: "Informe sua matrícula. Conforme a corrida, escolha camiseta com número ou apenas o número de peito.",
             image: "modality-associado-appai.webp",
             Icon: UsersRound,
@@ -38,9 +38,7 @@ export default function Modalities() {
               <Icon className="red" size={32} aria-hidden="true" />
               <h3>{name}</h3>
               <p>{text}</p>
-              <Action to={`/corridas?modalidade=${query}`}>
-                Escolher corrida
-              </Action>
+              <Action to={`/corridas?modalidade=${query}`}>{name}</Action>
             </div>
           </article>
         ))}

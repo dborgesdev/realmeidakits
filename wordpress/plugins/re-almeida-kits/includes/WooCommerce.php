@@ -20,12 +20,13 @@ final class WooCommerce {
         add_filter('woocommerce_coming_soon_exclude', static fn($excluded) => $excluded || is_account_page());
         add_action('template_redirect', [self::class, 'privatePages'], 0);
         add_filter('woocommerce_login_redirect', [self::class, 'returnAfterAuth']);
-        add_filter('woocommerce_registration_redirect', [self::class, 'returnAfterAuth']);
+        add_filter('woocommerce_registration_redirect', static fn() => in_array(self::returnTarget(), ['', '/conta'], true) ? PublicPages::url('/conta/') : self::returnTarget(), 99);
         add_filter('lostpassword_url', static function (string $url): string {
             $target = self::returnTarget();
             return $target ? add_query_arg('rak_return', rawurlencode($target), $url) : $url;
         }, 20);
-        add_filter('woocommerce_cancel_unpaid_order', static fn($cancel, $order) => $order instanceof \WC_Order && $order->get_meta('_rak_request_id') ? false : $cancel, 20, 2);
+        // Veto before the gateway's cron filter can cancel a remote payment.
+        add_filter('woocommerce_cancel_unpaid_order', static fn($cancel, $order) => $order instanceof \WC_Order && $order->get_meta('_rak_request_id') ? false : $cancel, 5, 2);
         add_action('woocommerce_login_form_start', [self::class, 'returnField']);
         add_action('woocommerce_register_form_start', [self::class, 'returnField']);
         add_action('woocommerce_lostpassword_form', [self::class, 'returnField']);
@@ -92,7 +93,7 @@ final class WooCommerce {
         printf(
             '<p class="woocommerce-form-row form-row form-row-wide"><label for="rak_%1$s">%2$s <span aria-label="obrigatório">*</span></label><input class="woocommerce-Input input-text" name="rak_%1$s" id="rak_%1$s" type="%3$s" value="%4$s" required aria-required="true" autocomplete="%5$s" %6$s></p>',
             esc_attr($key), esc_html($label), esc_attr($type), esc_attr($value), esc_attr(['name' => 'name', 'cpf' => 'off', 'birth' => 'bday', 'phone' => 'tel-national'][$key] ?? 'off'),
-            $key === 'birth' ? 'min="1900-01-01" max="' . esc_attr(current_time('Y-m-d')) . '"' : 'maxlength="' . ($key === 'name' ? '80' : ($key === 'phone' ? '32' : '14')) . '"'
+            $key === 'birth' ? 'min="0001-01-01" max="' . esc_attr(current_time('Y-m-d')) . '"' : 'maxlength="' . ($key === 'name' ? '80' : ($key === 'phone' ? '32' : '14')) . '"'
         );
     }
 

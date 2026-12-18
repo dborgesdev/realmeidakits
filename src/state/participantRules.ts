@@ -1,7 +1,7 @@
 import { previewConfig } from "../config/preview.ts";
 import { makeParticipant } from "./draft.ts";
 import { isAvailable, makeSelection } from "./selectionRules.ts";
-import type { Draft, Race } from "../types/domain";
+import type { Draft, Participant, Race } from "../types/domain";
 export function resizeParticipants(
   draft: Draft,
   count: number,
@@ -41,7 +41,7 @@ export function assignRace(
             items: p.items.some((i) => i.raceId === race.id)
               ? p.items.filter((i) => i.raceId !== race.id)
               : isAvailable(race)
-                ? [...p.items, makeSelection(race, draft.preferredModality)]
+                ? [...p.items, makeSelection(race)]
                 : p.items,
           },
     ),
@@ -52,4 +52,16 @@ export function registrationCount(participants: Draft["participants"]) {
 }
 export function voucherId(participantId: string, raceId: string) {
   return `DEMO-VOUCHER-${participantId}-${raceId}`;
+}
+
+export function participantSource(person: Participant) {
+  if (person.source === "saved" && !person.directoryId) return "new";
+  return (
+    person.source ??
+    (person.directoryId
+      ? "saved"
+      : Object.values(person.person).some(Boolean)
+        ? "new"
+        : "")
+  );
 }

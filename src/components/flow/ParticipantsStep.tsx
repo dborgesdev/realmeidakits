@@ -87,8 +87,7 @@ export default function ParticipantsStep() {
         return (
           <div className="error" key={entry.slot + ":" + entry.raceId}>
             <p role="alert">
-              {person.person.name || "Participante"} já possui uma solicitação
-              para {race.name}.
+              Este participante já possui uma solicitação para esta corrida.
             </p>
             <button
               type="button"

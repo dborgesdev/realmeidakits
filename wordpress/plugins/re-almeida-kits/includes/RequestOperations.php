@@ -98,7 +98,7 @@ final class RequestOperations {
             if ($before === $patch) { Vouchers::syncLocked($row); return true; }
             $current['version']++;
             $current['lines'][$index] = array_replace($current['lines'][$index] ?? [], $patch);
-            $current['audit'][] = ['at' => gmdate('c'), 'actor' => get_current_user_id(), 'line' => $index, 'before' => $before, 'after' => $patch];
+            $current['audit'][] = PickupStaff::actor() + ['at' => gmdate('c'), 'line' => $index, 'before' => $before, 'after' => $patch];
             if (!update_user_meta((int) $row->owner_id, '_rak_request_ops_' . $row->id, wp_slash($current))) {
                 return Identity::error('Não foi possível salvar o estado.', 503);
             }

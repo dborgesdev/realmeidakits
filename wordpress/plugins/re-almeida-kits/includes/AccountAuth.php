@@ -50,7 +50,7 @@ final class AccountAuth {
     }
     public static function consume($row): bool {global $wpdb;return $wpdb->delete(Accounts::table('sessions'),['hash'=>$row->hash])===1;}
     public static function revokeUser(int $id): void {global $wpdb;if($id>0)$wpdb->delete(Accounts::table('sessions'),['user_id'=>$id]);}
-    public static function customer(int $id): bool {$user=get_userdata($id);return $user&&in_array('customer',$user->roles,true)&&!user_can($user,'manage_options');}
+    public static function customer(int $id): bool {$user=get_userdata($id);return $user&&!PickupStaff::restricted($user)&&in_array('customer',$user->roles,true)&&!user_can($user,'manage_options');}
     public static function user(\WP_REST_Request $request) {
         if ($id = NativeSession::user($request)) return $id;
         if (!NativeSession::legacy() || $request->get_header("X-WP-Nonce")) return Identity::error("Entre na sua conta para continuar.", 401);

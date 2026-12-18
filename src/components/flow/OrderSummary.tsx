@@ -1,31 +1,28 @@
-import { Link } from "react-router-dom";
 import { useCatalog } from "../../state/CatalogContext";
 import type { RaceSelection } from "../../types/domain";
 import {
   itemPrice,
-  kitAdditional,
+  type PaymentMethod,
   itemBasePrice,
   money,
   modalityLabel,
-  totalPrice,
 } from "../../state/pricing";
 export default function OrderSummary({
   items,
-  editable = false,
+  method = "pix",
 }: {
   items: RaceSelection[];
-  editable?: boolean;
+  method?: PaymentMethod;
 }) {
   const { events } = useCatalog();
-  const total = totalPrice(items, events);
   return (
     <section className="order-summary" aria-label="Resumo consolidado">
       <div className="order-items">
         {items.map((item) => {
           const race = events.find((r) => r.id === item.raceId)!;
-          const price = itemPrice(item, race);
-          const base = itemBasePrice(item, race);
-          const additional = kitAdditional(item, race);
+          const price = itemPrice(item, race, method);
+          const base = itemBasePrice(item, race, method);
+          const additional = price !== null && base !== null ? price - base : 0;
           return (
             <article className="order-item" key={item.raceId}>
               <div>
@@ -42,6 +39,7 @@ export default function OrderSummary({
                 {additional > 0 && base !== null && (
                   <p>Serviço de retirada {money(base)}</p>
                 )}
+                {item.size && <p>Tamanho {item.size}</p>}
                 {item.pickup && <p>{item.pickup}</p>}
                 <small>
                   {item.modality === "appai"
@@ -54,23 +52,6 @@ export default function OrderSummary({
           );
         })}
       </div>
-      <div className="order-total">
-        <div>
-          <span>Total</span>
-          <strong>
-            {money(total.known)}
-            {total.pending > 0 && " + valores a confirmar"}
-          </strong>
-        </div>
-        <small>
-          Valores do serviço de retirada, conforme modalidade e opções.
-        </small>
-      </div>
-      {editable && (
-        <Link className="text-link" to="/solicitacao/participantes">
-          Alterar corridas, modalidades e opções →
-        </Link>
-      )}
     </section>
   );
 }

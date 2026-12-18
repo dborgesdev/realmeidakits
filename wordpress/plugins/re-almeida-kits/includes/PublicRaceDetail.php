@@ -30,7 +30,7 @@ foreach ($entry['modalities'] ?? [] as $mode) {
         $values = [];
         if (!empty($mode['shirtEnabled'])) $values[] = $money($prices['shirt'] ?? null);
         if (!empty($mode['numberEnabled'])) $values[] = $money($prices['number'] ?? null);
-        if ($values) $amounts['Valor da retirada — APPAI'] = array_unique($values);
+        if ($values) $amounts['Valor da retirada — Kit APPAI'] = array_unique($values);
     }
     foreach ($mode['pickups'] ?? [] as $pickup) {
         $location = implode(' · ', array_filter([$pickup['label'] ?? '', $pickup['address'] ?? '']));

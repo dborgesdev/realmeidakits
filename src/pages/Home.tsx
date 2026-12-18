@@ -1,4 +1,5 @@
 import "./home.css";
+import PendingOrdersNotice from "../components/home/PendingOrdersNotice";
 import Hero from "../components/home/Hero";
 import Events from "../components/home/Events";
 import HowItWorks from "../components/home/HowItWorks";
@@ -9,6 +10,7 @@ import FinalCTA from "../components/home/FinalCTA";
 export default function Home() {
   return (
     <div className="home">
+      <PendingOrdersNotice />
       <Hero />
       <Events />
       <HowItWorks />

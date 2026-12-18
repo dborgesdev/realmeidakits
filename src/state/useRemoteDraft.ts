@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Draft, Race } from "../types/domain";
 import { useAccount } from "./AccountContext";
 import { AccountError, clearContinuation } from "../data/accountClient";
@@ -31,13 +31,23 @@ function payload(
   };
 }
 
-function reconcile(draft: Payload, races: Race[], known: Set<number>): Payload {
+function reconcile(
+  draft: Payload,
+  races: Race[],
+  known: Map<number, string>,
+): Payload {
   const catalog = new Map(races.map((race) => [race.id, race]));
   return {
     ...draft,
+    stage: draft.stage === "pagamento" ? "revisao" : draft.stage,
     selectedRaceIds: draft.selectedRaceIds.filter((id) => catalog.has(id)),
     participants: draft.participants.map((person) => ({
       ...person,
+      person: {
+        ...person.person,
+        birthDate:
+          person.person.birthDate || known.get(person.directoryId ?? 0) || "",
+      },
       directoryId: known.has(person.directoryId ?? 0)
         ? person.directoryId
         : undefined,
@@ -77,11 +87,12 @@ export function useRemoteDraft(
   races: Race[],
   catalogReady: boolean,
   restore: (draft: Payload, owner: number) => void,
-  applyDocuments: (draft: Payload, owner: number) => void,
+  applyDocuments: (draft: Payload, owner: number, sent?: Payload) => void,
 ) {
   const { status, profile, request, participants, sessionVersion } =
     useAccount();
   const owner = profile?.id ?? null;
+  const discarded = useRef(false);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failure, setFailure] = useState<{
     owner: number;
@@ -146,7 +157,9 @@ export function useRemoteDraft(
           const next = reconcile(
             remote.draft,
             races,
-            new Set(participants.map((person) => person.id)),
+            new Map(
+              participants.map((entry) => [entry.id, entry.person.birthDate]),
+            ),
           );
           restore(next, owner);
           setLoaded({
@@ -202,13 +215,15 @@ export function useRemoteDraft(
         version: current.version,
         draft: JSON.parse(serialized),
       })
-        .then(({ version }) =>
+        .then(({ version, draft: saved }) => {
+          if (saved)
+            applyDocuments(saved, current.owner, JSON.parse(serialized));
           setLoaded((previous) =>
             previous === current
               ? { ...current, version, saved: serialized }
               : previous,
-          ),
-        )
+          );
+        })
         .catch((cause: unknown) =>
           setFailure({
             owner: current.owner,
@@ -222,11 +237,21 @@ export function useRemoteDraft(
         .finally(() => setInFlight(false));
     }, 650);
     return () => window.clearTimeout(timer);
-  }, [current, status, dirty, error, inFlight, request, serialized]);
+  }, [
+    current,
+    status,
+    dirty,
+    error,
+    inFlight,
+    request,
+    serialized,
+    applyDocuments,
+  ]);
 
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => {
+      if (discarded.current) return;
       event.preventDefault();
       event.returnValue = "";
     };
@@ -269,20 +294,23 @@ export function useRemoteDraft(
     }
   }
 
-  async function reset() {
-    if (!current || inFlight)
+  async function reset(discard = false) {
+    if (owner === null || inFlight || (!current && !discard))
       throw new Error("Aguarde a operação em andamento.");
     setInFlight(true);
     try {
+      const latest = current ?? (await request<Remote>("/account/draft"));
       const result = await request<Remote>("/account/draft/reset", "POST", {
-        version: current.version,
+        version: latest.version,
+        discard,
       });
       setLoaded({
-        owner: current.owner,
-        sessionVersion: current.sessionVersion,
+        owner,
+        sessionVersion,
         version: result.version,
         saved: null,
       });
+      discarded.current = discard;
       setFailure(null);
     } finally {
       setInFlight(false);

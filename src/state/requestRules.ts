@@ -19,7 +19,6 @@ export const stages = [
   "documentos",
   "condicoes",
   "revisao",
-  "pagamento",
 ];
 export const stageLabels = [
   "Pedido",
@@ -28,7 +27,6 @@ export const stageLabels = [
   "Documentos",
   "Condições",
   "Revisão",
-  "Pagamento",
 ];
 export function optionsReady(item: RaceSelection, race: Race) {
   const mode = race.modalities.find((m) => m.id === item.modality);

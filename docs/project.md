@@ -1,5 +1,25 @@
 # Re Almeida Kits — projeto e histórico
 
+## Pagamento por modalidade e grupos de WhatsApp
+
+Versão de homologação **1.14.0 / esquema 6**. A revisão compara Pix e cartão sem sair das seis etapas, e os grupos aparecem somente para pedidos com pagamento confirmado. Consulte as regras, procedimentos e limitações da [homologação 1.14.0](pagamentos-e-grupos-1.14.0.md).
+
+## Seleção de participantes e duplicidade — 17/12/2026
+
+Frontend e plugin **1.13.1 / esquema 6**. A etapa de participantes usa um único seletor, e a criação do pedido verifica CPF e corrida em todas as contas. Consulte a [entrega 1.13.1](participantes-1.13.1.md).
+
+## Filtro e conferência de retirada — 17/12/2026
+
+Frontend e plugin **1.13.0 / esquema 6**. O catálogo filtra pelas modalidades cadastradas e mantém a seleção. A função Conferência de retirada mantém acesso operacional restrito e as baixas e exportações registram o responsável autenticado. Consulte a [entrega 1.13.0](conferencia-retirada-1.13.0.md).
+
+## Revisão e pagamento — 16/12/2026
+
+Frontend e plugin **1.12.1 / esquema 6**. A etapa Revisão reúne o resumo, a edição, o cupom e o valor final. O botão abre o pagamento do pedido no WooCommerce. O endereço legado de pagamento e os rascunhos dessa etapa voltam à revisão. Consulte a [entrega 1.12.1](revisao-pagamento-1.12.1.md).
+
+## Ajustes da homologação final — 16/12/2026
+
+Frontend e plugin **1.12.0 / esquema 6**, com o child theme **1.3.0**. As regras de nascimento, cupons WooCommerce, recuperação de rascunhos e procedimentos de atualização e reversão estão na [entrega de homologação](homologacao-final-1.12.0.md).
+
 ## Meus Pedidos e identidade compartilhada — 19/11/2026
 
 Frontend **1.11.1** e child theme **1.3.0**. O histórico apresenta corrida, pedido, data, valor e pagamento no acordeão fechado. A expansão agrupa participante, documentação, voucher e retirada. React e WordPress usam `/design/chrome.css` para as dimensões, tipografia, navegação e rodapé. O menu começa em Início e as páginas usam o arquivo existente `/favicon.ico`. O plugin **1.11.1 / esquema 6** atualiza o favicon e a navegação de contingência no HTML público das corridas.

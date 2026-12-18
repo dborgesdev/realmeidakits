@@ -1,3 +1,4 @@
+import { participantSource } from "./participantRules.ts";
 import { validCpf, validPhone } from "./identityRules.ts";
 import type { Draft, Participant, Race } from "../types/domain";
 import {
@@ -74,21 +75,30 @@ export function firstIssue(
   }
   if (stage === "participantes")
     for (const [index, p] of draft.participants.entries()) {
+      if (!participantSource(p))
+        return issue(
+          "participant-source",
+          "Selecione um cadastro para continuar.",
+          p,
+        );
       if (!personReady(p.person)) {
         const nameInvalid =
           p.person.name.trim().length < 3 || p.person.name.length > 80;
+        const field = nameInvalid
+          ? "name"
+          : !validCpf(p.person.cpf)
+            ? "cpf"
+            : !validPhone(p.person.phone)
+              ? "phone"
+              : p.person.email &&
+                  !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.person.email)
+                ? "email"
+                : "birthDate";
         return issue(
-          nameInvalid
-            ? "name"
-            : !validCpf(p.person.cpf)
-              ? "cpf"
-              : !validPhone(p.person.phone)
-                ? "phone"
-                : p.person.email &&
-                    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.person.email)
-                  ? "email"
-                  : "birthDate",
-          `Confira ${nameInvalid ? "o nome" : "os dados pessoais"} do participante ${index + 1}.`,
+          field,
+          field === "birthDate"
+            ? `Informe uma data de nascimento válida no formato DD/MM/AAAA para o participante ${index + 1}.`
+            : `Confira ${nameInvalid ? "o nome" : "os dados pessoais"} do participante ${index + 1}.`,
           p,
         );
       }
@@ -102,7 +112,7 @@ export function firstIssue(
       )
         return issue(
           "cpf",
-          `Confira a identificação do participante ${index + 1}.`,
+          "Este participante já possui uma solicitação para esta corrida.",
           p,
         );
       if (!p.items.length)

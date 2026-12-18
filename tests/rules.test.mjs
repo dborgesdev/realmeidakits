@@ -64,14 +64,14 @@ const events = fixtures.map((race) => ({
     race.status === "open" ? "2099-11-20T18:00:00-03:00" : race.closesAt,
 }));
 const [rio, primavera, cidade, closed] = events;
-test("entry preferences apply only to new assignments and permit mixed participants and races", () => {
+test("legacy entry preferences do not affect assignments and mixed modalities remain independent", () => {
   let d = preferModality(resizeParticipants(initialDraft(), 2), "appai");
   d.selectedRaceIds = [rio.id, primavera.id, cidade.id];
   d = assignRace(d, "p1", rio);
-  assert.equal(d.participants[0].items[0].modality, "appai");
+  assert.equal(d.participants[0].items[0].modality, "oficial");
   const explicit = changeSelection(
     d.participants[0].items[0],
-    { modality: "oficial" },
+    { modality: "appai" },
     rio,
   );
   explicit.distance = "10 km";
@@ -85,7 +85,7 @@ test("entry preferences apply only to new assignments and permit mixed participa
   assert.equal(d.participants[1].items[1].modality, "appai");
   d = preferModality(d, "appai");
   d = assignRace(d, "p1", primavera);
-  assert.equal(d.participants[0].items[1].modality, "appai");
+  assert.equal(d.participants[0].items[1].modality, "oficial");
   assert.deepEqual(d.participants[0].items[0], explicit);
   assert.equal(d.participants[1].items[0].modality, "oficial");
 });

@@ -76,7 +76,9 @@ final class RequestAdmin {
         printf('<nav class="nav-tab-wrapper" aria-label="Visões"><a class="nav-tab%s" href="%s">Pagamentos confirmados</a><a class="nav-tab%s" href="%s">Exceções financeiras</a></nav>',
             $exceptions || $awaiting ? '' : ' nav-tab-active', esc_url(self::url()), $exceptions ? ' nav-tab-active' : '', esc_url(self::url(['view' => 'exceptions'])));
         printf('<p><a class="button" href="%s">Analisar documentos antes do pagamento</a> <a class="button" href="%s">Conferir vouchers e registrar retirada</a></p>', esc_url(self::url(['view' => 'awaiting'])), esc_url(admin_url('admin.php?page=rak-pickup')));
+        if (Coupons::allowed()) printf('<p><a class="button" href="%s">Cupons de desconto</a></p>', esc_url(Coupons::url()));
         NotificationQueue::renderIssues();
+        PickupStaff::history();
         if (!$exceptions) {
             echo '<div class="rak-metrics">';
             foreach ([$awaiting ? 'Solicitações aguardando pagamento' : 'Solicitações pagas' => count($requests)] + $counts as $label => $count) {
@@ -145,7 +147,7 @@ final class RequestAdmin {
         }
         $voucher = $entry['voucher'] ?? null;
         printf('<td>%s<small>%s</small>%s</td>', esc_html(Vouchers::STATES[$voucher->state ?? 'blocked']), esc_html($voucher->reason ?? 'Aguardando processamento.'),
-            $voucher && $voucher->collected_at ? '<small>' . esc_html($voucher->collected_at . ' UTC · funcionário ' . $voucher->collected_by) . '</small>' : '');
+            $voucher && $voucher->state === 'used' ? '<small>' . esc_html(($voucher->collected_at ? $voucher->collected_at . ' UTC' : 'Data não registrada') . ' · ' . PickupStaff::collectedBy($voucher)) . '</small>' : '');
         printf('<td>%s<small><a href="%s">Pedido %s</a>%s</small></td><td><button type="button" class="button" data-detail>Documentos e histórico</button>',
             esc_html($entry['order']->get_date_paid()?->date_i18n('d/m/Y H:i') ?? '—'),
             esc_url($entry['order']->get_edit_order_url()), esc_html($entry['order']->get_order_number()),
@@ -232,7 +234,7 @@ final class RequestAdmin {
                 wp_nonce_field('rak_voucher_retry_' . $row->id . '_' . $index);
                 echo '<p>Confira primeiro no transporte se a mensagem foi entregue. Reenviar uma mensagem já aceita pode duplicar o e-mail.</p><button class="button">Conferi o transporte: tentar envio novamente</button></form>';
             }
-            foreach (json_decode($voucher->audit, true) ?: [] as $event) printf('<p>%s UTC · funcionário %d · %s → %s · %s · operação %s</p>', esc_html($event['at']), $event['actor'], esc_html($event['from']), esc_html($event['to']), esc_html($event['reason']), esc_html($event['operation']));
+            foreach (json_decode($voucher->audit, true) ?: [] as $event) printf('<p>%s UTC · %s · %s · %s → %s · %s · operação %s</p>', esc_html($event['at']), esc_html(PickupStaff::name($event)), esc_html($event['type'] ?? 'alteração'), esc_html(Vouchers::STATES[$event['from']] ?? $event['from']), esc_html(Vouchers::STATES[$event['to']] ?? $event['to']), esc_html($event['reason']), esc_html($event['operation']));
         }
         if ($order) {
             RequestFinance::form($row, $order);
@@ -249,7 +251,7 @@ final class RequestAdmin {
             if ((int) $change['line'] !== $index) continue;
             $after = $change['after'];
             $reasons = array_filter(array_column($after['reviews'] ?? [], 'reason'));
-            printf('<p>%s UTC · operador %d · %s</p>', esc_html($change['at']), $change['actor'],
+            printf('<p>%s UTC · %s · %s</p>', esc_html($change['at']), esc_html(PickupStaff::name($change)),
                 esc_html(implode(' · ', array_filter([$after['bib'] ?? '', RequestOperations::DOCUMENTS[$after['documentStatus'] ?? ''] ?? '', RequestOperations::PICKUP[$after['pickupStatus'] ?? ''] ?? '', ...$reasons]))));
             if (!empty($after['replacement'])) {
                 echo '<p>Substituição de documento registrada.</p>';
@@ -276,7 +278,13 @@ final class RequestAdmin {
                 if ($format === 'all' || isset($selected[$entry['row']->id . ':' . $entry['index']])) yield $entry;
             }
         };
-        RequestExport::send($matching(), $format === 'files');
+        RequestExport::send($matching(), $format === 'files', [
+            'type' => $format, 'race' => absint($_POST['race'] ?? 0) ?: 'todas',
+            'view' => self::text($_POST, 'view') === 'awaiting' ? 'aguardando' : 'confirmados',
+            'selected' => $format === 'all' ? [] : array_keys($selected),
+            'filters' => array_keys(array_filter(RequestQueue::filters($_POST))),
+
+        ]);
     }
 
     public static function download(): void {

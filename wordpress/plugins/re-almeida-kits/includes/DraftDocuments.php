@@ -153,11 +153,12 @@ final class DraftDocuments {
                 if (empty($person['directoryId'])) return Identity::error('Salve o cadastro do participante antes de anexar documentos.');
                 foreach ($person['items'] as &$item) {
                     if ($item['raceId'] !== $raceId) continue;
-                    $context = self::context($person, $item, $requirement);
+                    $document = self::requirement($item, $requirement);
+                    if (!$document) return Identity::error('A exigência não está disponível.');
+                    $context = self::context($person, $item, $requirement, $document['version']);
                     // Validate that the entire request is still editable before writing to disk.
                     $valid = DraftInput::clean($owner, $draft);
                     if (is_wp_error($valid)) return $valid;
-                    if (!self::required($item, $requirement)) return Identity::error('A exigência não está disponível.');
                     $token = $reuse ? PersonalDocuments::confirm($owner, $person, $item) : PrivateDocumentStore::put($owner, $file, $context);
                     if (is_wp_error($token)) return $token;
                     $created = $token;
@@ -179,20 +180,20 @@ final class DraftDocuments {
         return $result;
     }
 
-    private static function required(array $item, string $requirement): bool {
+    private static function requirement(array $item, string $requirement): ?array {
         $post = get_post((int) $item['raceId']);
-        if (!$post || $post->post_type !== 'corrida' || $post->post_status !== 'publish' || $post->post_password) return false;
+        if (!$post || $post->post_type !== 'corrida' || $post->post_status !== 'publish' || $post->post_password) return null;
         $race = Rest::project($post);
         foreach ($race['modalities'] ?? [] as $mode) {
             if ($mode['id'] !== $item['modality']) continue;
             foreach ($mode['documents'] as $document) {
-                if ($document['id'] === $requirement && $document['requiresUpload'] !== false) return true;
+                if ($document['id'] === $requirement && $document['requiresUpload'] !== false) return $document;
             }
         }
-        return false;
+        return null;
     }
 
-    public static function context(array $person, array $item, string $requirement): array {
+    public static function context(array $person, array $item, string $requirement, ?int $version = null): array {
         if ($requirement === PersonalDocuments::ID) {
             return ['participant' => $person['directoryId'] ?? null, 'requirement' => $requirement,
                 'cpf' => $person['person']['cpf'] ?? ''];
@@ -202,7 +203,7 @@ final class DraftDocuments {
             'race' => $item['raceId'],
             'modality' => $item['modality'],
             'requirement' => $requirement,
-        ];
+        ] + ($version === null ? [] : ['version' => $version]);
     }
 
     public static function remove(\WP_REST_Request $request) {
@@ -211,7 +212,7 @@ final class DraftDocuments {
         $owner = NativeSession::user($request);
         $token = $request['token'];
         $result = RequestDrafts::mutate($owner, $version, static function ($draft) use ($owner, $token) {
-            if (!is_array($draft) || (!PrivateDocumentStore::record($owner, $token) && !PersonalDocuments::grant($owner, $token))) {
+            if (!is_array($draft)) {
                 return Identity::error('Documento não encontrado.', 404);
             }
             $found = false;

@@ -72,6 +72,9 @@ final class Migrations {
             update_option('rak_notifications_since', gmdate('c'), false);
             update_option('rak_schema_version', 6, false);
         }
-        if (get_option('rak_plugin_version') !== VERSION) update_option('rak_plugin_version', VERSION, false);
+        if (get_option('rak_plugin_version') !== VERSION) {
+            PickupStaff::upgrade();
+            update_option('rak_plugin_version', VERSION, false);
+        }
     }
 }

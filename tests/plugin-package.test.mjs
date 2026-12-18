@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
 import { createHash } from "node:crypto";
+import process from "node:process";
 import { URL } from "node:url";
 test("installable ZIP has one plugin root and exactly the current runtime files", () => {
   const zip = readFileSync(
-    new URL("../wordpress/releases/re-almeida-kits.zip", import.meta.url),
+    process.env.RAK_TEST_PLUGIN_ZIP ??
+      new URL("../wordpress/releases/re-almeida-kits.zip", import.meta.url),
   );
   const expected = [
     "re-almeida-kits.php",
@@ -71,10 +73,12 @@ test("installable ZIP has one plugin root and exactly the current runtime files"
   }
   assert.deepEqual(entries.sort(), expected);
   const checksum = readFileSync(
-    new URL(
-      "../wordpress/releases/re-almeida-kits.zip.sha256",
-      import.meta.url,
-    ),
+    process.env.RAK_TEST_PLUGIN_ZIP
+      ? process.env.RAK_TEST_PLUGIN_ZIP + ".sha256"
+      : new URL(
+          "../wordpress/releases/re-almeida-kits.zip.sha256",
+          import.meta.url,
+        ),
     "utf8",
   ).split(" ")[0];
   assert.equal(createHash("sha256").update(zip).digest("hex"), checksum);
