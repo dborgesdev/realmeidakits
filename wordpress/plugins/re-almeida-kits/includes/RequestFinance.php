@@ -8,12 +8,20 @@ final class RequestFinance {
         add_action('woocommerce_before_pay_action', static function ($order): void {
             if (!$order instanceof \WC_Order || !$order->get_meta('_rak_request_id')) return;
             $row = KitOrderRepository::get((int) $order->get_meta('_rak_request_id'));
-            if (!$row) return;
+            if (!$row) throw new \Exception('Pedido indisponível.');
+            if (get_current_user_id() !== (int) $row->owner_id) throw new \Exception('Pedido indisponível.');
             if ((int)$row->owner_id !== (int)$order->get_customer_id()) throw new \Exception('Pedido aguardando conferência do titular. Procure atendimento.');
             if (!self::payable($row, $order)) throw new \Exception('Este pedido não pode ser retomado. Consulte Meus pedidos ou solicite atendimento.');
             $result = RaceRegistrations::locked(static function () use ($row) {
                 $snapshot = json_decode($row->snapshot, true) ?: [];
-                return RaceRegistrations::conflicts(self::registrationLines($snapshot), false) ? Identity::error('Já existe pagamento confirmado para este participante e corrida.', 409) : true;
+                $lines = self::registrationLines($snapshot);
+                if (RaceRegistrations::conflicts($lines, false)) return Identity::error(RaceRegistrations::DUPLICATE, 409);
+                if (self::inProgress((int) $row->owner_id, $lines, (int) $row->id)) {
+                    return Identity::error('Já existe um pagamento em andamento para esta inscrição. Consulte Meus pedidos.', 409);
+                }
+                $current = RequestQueue::order($row);
+                if (!self::payable($row, $current)) return Identity::error('Este pedido não pode ser retomado.', 409);
+                return PaymentLifecycle::begin($current);
             });
             if (is_wp_error($result)) throw new \Exception($result->get_error_message());
         });
@@ -25,7 +33,8 @@ final class RequestFinance {
         return $post && $post->post_type === 'corrida' && $post->post_status === 'publish' && !$post->post_password && Rest::project($post)['status'] === 'open';
     }
     public static function payable(object $row, $order): bool {
-        if (!$order || !$order->needs_payment() || $order->get_date_paid() || (float) $order->get_total_refunded() > 0) return false;
+        if (!$order || $order->get_meta('_rak_payment_updating') || PaymentLifecycle::expired($order) || PaymentLifecycle::attempted($order) || !$order->needs_payment() || $order->get_date_paid() || (float) $order->get_total_refunded() > 0) return false;
+        if (!$order->get_meta('_rak_payment_choice') && (float) $order->get_total() > 0.0) return false;
         foreach ((json_decode($row->snapshot, true)['lines'] ?? []) as $line) if (!self::open($line)) return false;
         return true;
     }
@@ -47,6 +56,28 @@ final class RequestFinance {
         } while (count($rows) === 20);
         return null;
     }
+    public static function inProgress(int $owner, array $lines, int $exclude = 0): bool {
+        $pairs = static fn(array $items): array => array_map(
+            static fn(array $line): string => ($line['cpf'] ?? '') . ':' . $line['raceId'], $items
+        );
+        $selected = $pairs($lines);
+        $before = 0;
+        do {
+            $rows = KitOrderRepository::rows($owner, $before);
+            foreach ($rows as $row) {
+                if ((int) $row->id === $exclude) continue;
+                $snapshot = json_decode($row->snapshot, true) ?: [];
+                if (!array_intersect($selected, $pairs(self::registrationLines($snapshot)))) continue;
+                $order = RequestQueue::order($row);
+                if ($order && ($order->has_status('on-hold') || ($order->has_status('pending') && $order->get_transaction_id()))) {
+                    return true;
+                }
+            }
+            $before = $rows ? (int) end($rows)->id : 0;
+        } while (count($rows) === 20);
+        return false;
+    }
+
     private static function registrationLines(array $snapshot): array {
         return array_map(static function (array $line) use ($snapshot): array {
             [$person] = RequestQueue::item($snapshot, $line);

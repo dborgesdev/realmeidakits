@@ -13,6 +13,16 @@ final class Identity {
         }
         return true;
     }
+    public static function birthDate(string $value): string {
+        $value = trim($value);
+        if (preg_match('#^\d{2}/\d{2}/\d{4}$#D', $value)) {
+            $value = implode('-', array_reverse(explode('/', $value)));
+        }
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $value) ||
+            $value < '0001-01-01' || $value > current_time('Y-m-d')) return '';
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+        return $date && $date->format('Y-m-d') === $value ? $value : '';
+    }
     public static function person(array $input, bool $emailRequired=false, bool $cpfRequired=true) {
         $data = [];
         foreach (['name','cpf','birthDate','phone','email'] as $key) {
@@ -22,12 +32,12 @@ final class Identity {
         $data['name']=sanitize_text_field($data['name']);
         $data['cpf']=self::digits($data['cpf']);$data['phone']=self::phone($data['phone']);
         $data['email']=strtolower($data['email']);
-        $date=\DateTimeImmutable::createFromFormat('!Y-m-d',$data['birthDate']);
+        $data['birthDate'] = self::birthDate($data['birthDate']);
         if(mb_strlen($data['name'])<3||mb_strlen($data['name'])>80)return self::error('Informe nome completo entre 3 e 80 caracteres.');
         if (($cpfRequired || $data['cpf'] !== '') && !self::cpf($data['cpf'])) return self::error('Informe um CPF válido.');
         if(!preg_match('/^[1-9]{2}(?:[2-5]\d{7}|9\d{8})$/',$data['phone']))return self::error('Informe telefone com DDD válido.');
         if(($emailRequired||$data['email']!=='')&&(!is_email($data['email'])||strlen($data['email'])>120))return self::error('Informe e-mail válido.');
-        if(!$date||$date->format('Y-m-d')!==$data['birthDate']||$data['birthDate']<'1900-01-01'||$data['birthDate']>current_time('Y-m-d'))return self::error('Informe data de nascimento válida.');
+        if ($data['birthDate'] === '') return self::error('Informe uma data de nascimento válida no formato DD/MM/AAAA, sem usar uma data futura.');
         return $data;
     }
     public static function error(string $message,int $status=400): \WP_Error { return new \WP_Error('rak_identity',$message,['status'=>$status]); }

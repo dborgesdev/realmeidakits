@@ -1,3 +1,17 @@
+export function validBirthDate(value: string): boolean {
+  const date = new Date(value + "T00:00:00Z");
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value &&
+    value >= "0001-01-01" &&
+    value <=
+      new Intl.DateTimeFormat("sv-SE", {
+        timeZone: "America/Sao_Paulo",
+      }).format(new Date())
+  );
+}
+
 export const digits = (value: string) => value.replace(/\D/g, "");
 export function validCpf(value: string): boolean {
   const cpf = digits(value);
@@ -38,15 +52,9 @@ export function personFieldErrors(
     result.phone = "Informe telefone com DDD válido.";
   if ((requiredEmail || person.email) && !validEmail(person.email))
     result.email = "Informe e-mail válido.";
-  const date = new Date(person.birthDate + "T00:00:00Z");
-  if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(person.birthDate) ||
-    !Number.isFinite(date.getTime()) ||
-    date.toISOString().slice(0, 10) !== person.birthDate ||
-    person.birthDate < "1900-01-01" ||
-    person.birthDate > new Date().toISOString().slice(0, 10)
-  )
+  if (!validBirthDate(person.birthDate)) {
     result.birthDate = "Informe data de nascimento válida.";
+  }
   return result;
 }
 export function personError(

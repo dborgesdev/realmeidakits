@@ -80,8 +80,11 @@ final class VoucherRepository {
         $at = gmdate('Y-m-d H:i:s');
         $operation = wp_generate_uuid4();
         $audit = json_decode($voucher->audit, true) ?: [];
-        $audit[] = ['at' => $at, 'actor' => get_current_user_id(), 'operation' => $operation,
-            'from' => $voucher->state, 'to' => $state, 'reason' => $reason];
+        $audit[] = PickupStaff::actor() + ['at' => $at, 'operation' => $operation,
+            'from' => $voucher->state, 'to' => $state, 'reason' => $reason,
+            'type' => $collect ? 'confirmação da retirada' : 'atualização do voucher',
+            'race' => (int) $voucher->race_id, 'participant' => (int) $voucher->participant_id,
+            'request' => (int) $voucher->request_id, 'voucher' => (int) $voucher->id];
         $patch = ['state' => $state, 'reason' => $reason, 'revision' => (int) $voucher->revision + 1,
             'audit' => wp_json_encode($audit)];
         if ($state === 'released' && !$voucher->released_at) $patch['released_at'] = $at;

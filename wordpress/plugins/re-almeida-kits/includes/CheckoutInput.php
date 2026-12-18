@@ -3,11 +3,12 @@ namespace ReAlmeida\Kits;
 defined('ABSPATH') || exit;
 
 final class CheckoutInput {
-    public static function validate(int $owner, array $draft) {
+    public static function validate(int $owner, array $draft, string $method = "pix") {
+        if (!in_array($method, ["pix", "card"], true)) return Identity::error("Forma de pagamento inválida.");
         $draft = DraftInput::clean($owner, $draft);
         if (is_wp_error($draft)) return $draft;
         $responsible = Identity::person(Accounts::profile($owner), true);
-        if (is_wp_error($responsible)) return Identity::error('Revise os dados do titular antes de finalizar.');
+        if (is_wp_error($responsible)) return Identity::error('Revise os dados do titular: ' . $responsible->get_error_message());
         if (!$draft['prepared'] || !$draft['selectedRaceIds']) return Identity::error('Selecione corridas e participantes.');
 
         $races = [];
@@ -34,10 +35,12 @@ final class CheckoutInput {
             foreach ($person['items'] as $item) {
                 $race = $races[$item['raceId']];
                 $identity = $normalized['cpf'] . ':' . $race['id'];
-                if (isset($identities[$identity])) return Identity::error('O mesmo CPF foi atribuído duas vezes à mesma corrida.');
+                if (isset($identities[$identity])) return Identity::error('Este participante já possui uma solicitação para esta corrida.');
                 $identities[$identity] = true;
                 $mode = array_column($race['modalities'], null, 'id')[$item['modality']];
-                $base = $race['prices'][$item['modality'] === 'oficial' ? 'official' : ($item['kit'] === 'camiseta' ? 'shirt' : 'number')];
+                $group = $item['modality'] === 'oficial' ? 'official' : ($item['kit'] === 'camiseta' ? 'shirt' : 'number');
+                $base = $race[$method === 'card' ? 'cardPrices' : 'prices'][$group];
+                if ($method === 'card' && $base === null) return Identity::error('Uma das inscrições está disponível somente via Pix.');
                 $amount = self::amount($item, $mode, $base);
                 if (is_wp_error($amount)) return $amount;
                 foreach ($mode['documents'] as $document) {
@@ -48,17 +51,29 @@ final class CheckoutInput {
                         $document['label'], $normalized['name'], $race['name']));
                     fclose($file['handle']);
                 }
-                $additional = $item['modality'] === 'oficial'
-                    ? (array_column($mode['kitTypes'], 'additionalCents', 'label')[$item['kitType']] ?? 0) : 0;
+                $kit = $item['modality'] === 'oficial' ? (array_column($mode['kitTypes'], null, 'label')[$item['kitType']] ?? []) : [];
+                $additional = $kit['additionalCents'] ?? 0;
+                if ($method === 'card') {
+                    if ($additional > 0 && !isset($kit['cardAdditionalCents'])) return Identity::error('Um dos adicionais está disponível somente via Pix.');
+                    $additional = $kit['cardAdditionalCents'] ?? 0;
+                }
                 $amount += $additional;
+                $pixExtra = $kit['additionalCents'] ?? 0;
+                $cardExtra = $kit['cardAdditionalCents'] ?? ($pixExtra === 0 ? 0 : null);
+                $pixBase = $race['prices'][$group];
+                $cardBase = $race['cardPrices'][$group];
+                $paymentPrices = [
+                    'pix' => $pixBase === null ? null : ['base' => $pixBase, 'extra' => $pixExtra],
+                    'card' => $cardBase === null || $cardExtra === null ? null : ['base' => $cardBase, 'extra' => $cardExtra],
+                ];
                 $pickup = array_column($mode['pickups'], null, 'label')[$item['pickup']] ?? null;
                 $assigned[$race['id']] = true;
                 $total += $amount;
                 $lines[] = [
                     'raceId' => $race['id'], 'race' => $race['name'], 'raceDate' => $race['raceDate'] ?? null, 'participantId' => $id,
                     'participant' => $normalized['name'], 'modality' => $item['modality'],
-                    'registration' => $item['registration'], 'cpf' => $normalized['cpf'], 'baseCents' => $base,
-                    'additionalCents' => $additional, 'kitType' => $item['kitType'], 'size' => $item['size'], 'pickup' => $pickup,
+                    'registration' => $item['registration'], 'distance' => $item['distance'], 'cpf' => $normalized['cpf'], 'baseCents' => $base,
+                    'paymentPrices' => $paymentPrices, 'additionalCents' => $additional, 'kitType' => $item['kitType'], 'size' => $item['size'], 'pickup' => $pickup,
                     'documentRequirements' => $mode['documents'],
                     'cents' => $amount, 'documentStatus' => (array) $item['documents'] ? 'pending_review' : 'not_required',
                     'bib' => null, 'pickupStatus' => 'pending',
@@ -68,7 +83,7 @@ final class CheckoutInput {
         if (count($assigned) !== count($races)) return Identity::error('Atribua cada corrida selecionada a pelo menos um participante.');
         if ($total <= 0) return Identity::error('O valor do serviço precisa estar definido antes de abrir o checkout.');
 
-        return ['draft' => $draft, 'responsible' => $responsible, 'lines' => $lines, 'total' => $total];
+        return ['draft' => $draft, 'responsible' => $responsible, 'lines' => $lines, 'total' => $total, 'paymentMethod' => $method];
     }
 
     private static function amount(array $item, array $mode, ?int $price) {

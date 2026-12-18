@@ -27,16 +27,19 @@ final class Schema {
                 'distances' => ['type' => 'rows', 'label' => 'Distâncias (na ordem de exibição)', 'fields' => ['label' => ['type' => 'text', 'label' => 'Distância *', 'required' => true], 'modality' => $mode]],
             ]],
             ['title' => '5. Kits e camisetas', 'fields' => [
-                'kits' => ['type' => 'rows', 'label' => 'Tipos de Kit Oficial', 'fields' => ['label' => ['type' => 'text', 'label' => 'Nome do kit *', 'required' => true], 'additionalCents' => $price('Adicional opcional')]],
+                'kits' => ['type' => 'rows', 'label' => 'Tipos de Kit Oficial', 'fields' => ['label' => ['type' => 'text', 'label' => 'Nome do kit *', 'required' => true], 'additionalCents' => $price('Adicional no Pix'), 'cardAdditionalCents' => $price('Adicional no cartão')]],
                 'shirtEnabled' => ['type' => 'checkbox', 'label' => 'APPAI: camiseta com número de peito', 'when' => 'appaiEnabled'],
                 'numberEnabled' => ['type' => 'checkbox', 'label' => 'APPAI: somente número de peito', 'when' => 'appaiEnabled'],
                 'sizes' => ['type' => 'lines', 'label' => 'Tamanhos disponíveis', 'choices' => ['PP', 'P', 'M', 'G', 'GG', 'XGG'], 'default' => ['PP', 'P', 'M', 'G', 'GG', 'XGG'], 'when' => 'shirtEnabled'],
                 'shirtImageId' => ['type' => 'image', 'label' => 'Imagem real da camiseta', 'when' => 'shirtEnabled'],
             ]],
             ['title' => '6. Valores', 'fields' => [
-                'officialCents' => $price('Kit Oficial') + ['when' => 'officialEnabled'],
-                'shirtCents' => $price('APPAI com camiseta') + ['when' => 'shirtEnabled'],
-                'numberCents' => $price('APPAI somente número de peito') + ['when' => 'numberEnabled'],
+                'officialCents' => $price('Kit Oficial no Pix') + ['when' => 'officialEnabled'],
+                'officialCardCents' => $price('Kit Oficial no cartão') + ['when' => 'officialEnabled'],
+                'shirtCents' => $price('APPAI com camiseta no Pix') + ['when' => 'shirtEnabled'],
+                'shirtCardCents' => $price('APPAI com camiseta no cartão') + ['when' => 'shirtEnabled'],
+                'numberCents' => $price('APPAI somente número de peito no Pix') + ['when' => 'numberEnabled'],
+                'numberCardCents' => $price('APPAI somente número de peito no cartão') + ['when' => 'numberEnabled'],
             ]],
             ['title' => '7. Retirada', 'fields' => [
                 'pickups' => ['type' => 'rows', 'label' => 'Pontos de retirada', 'fields' => [

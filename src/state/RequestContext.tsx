@@ -9,6 +9,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
+import { clearContinuation } from "../data/accountClient";
 import { useAccount } from "./AccountContext";
 import { initialDraft } from "./draft";
 import { useRemoteDraft } from "./useRemoteDraft";
@@ -43,7 +44,7 @@ const Context = createContext<{
   assign: (id: string, race: Race) => void;
   resize: (count: number) => void;
   remove: (id: string) => void;
-  restart: () => Promise<void>;
+  restart: (discard?: boolean) => Promise<void>;
   prefer: (modality: Modality) => void;
 } | null>(null);
 export function RequestProvider({ children }: { children: ReactNode }) {
@@ -99,7 +100,11 @@ export function RequestProvider({ children }: { children: ReactNode }) {
     [],
   );
   const applyDocuments = useCallback(
-    (value: Omit<Draft, "responsible" | "order">, userId: number) => {
+    (
+      value: Omit<Draft, "responsible" | "order">,
+      userId: number,
+      sent?: Omit<Draft, "responsible" | "order">,
+    ) => {
       storeDraft((current) =>
         current[draftOwnerKey] === userId
           ? {
@@ -119,6 +124,14 @@ export function RequestProvider({ children }: { children: ReactNode }) {
                             entry.raceId === item.raceId &&
                             entry.modality === item.modality,
                         );
+                        const sentItem = sent?.participants
+                          .find((entry) => entry.id === person.id)
+                          ?.items.find((entry) => entry.raceId === item.raceId);
+                        if (
+                          sentItem &&
+                          JSON.stringify(sentItem) !== JSON.stringify(item)
+                        )
+                          return item;
                         return previous
                           ? { ...item, documents: previous.documents }
                           : item;
@@ -183,9 +196,10 @@ export function RequestProvider({ children }: { children: ReactNode }) {
                 : p,
             ),
           })),
-        restart: async () => {
-          await persistence.reset();
+        restart: async (discard) => {
+          await persistence.reset(discard);
           clearStoredDraft();
+          clearContinuation();
           setStage("pedido");
           storeDraft((current) => ({
             ...initialDraft(),

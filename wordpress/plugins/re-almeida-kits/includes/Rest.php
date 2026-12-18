@@ -43,8 +43,8 @@ final class Rest {
         $d = Repository::get($post->ID);
         $valid = Schema::validate($d);
         $editorial = [
-            'id' => (string) $post->ID, 'slug' => $post->post_name, 'name' => get_the_title($post),
-            'description' => wp_strip_all_tags($post->post_content), 'image' => self::image(get_post_thumbnail_id($post)),
+            'id' => (string) $post->ID, 'slug' => $post->post_name, 'name' => self::text(get_the_title($post)),
+            'description' => self::text(wp_strip_all_tags($post->post_content)), 'image' => self::image(get_post_thumbnail_id($post)),
         ];
         if (is_wp_error($valid)) return $editorial + ['status' => 'unavailable', 'configurationError' => true];
         $d = $valid;
@@ -56,30 +56,40 @@ final class Rest {
         foreach (['oficial' => 'officialEnabled', 'appai' => 'appaiEnabled'] as $id => $enabled) {
             if (!$d[$enabled]) continue;
             $modes[] = [
-                'id' => $id, 'label' => $id === 'oficial' ? 'Kit Oficial' : 'Associado à APPAI',
+                'id' => $id, 'label' => $id === 'oficial' ? 'Kit Oficial' : 'Kit APPAI',
                 'requireRegistration' => $id === 'oficial' && $d['requireRegistration'],
                 'requireMembership' => $id === 'appai' && $d['requireMembership'],
-                'distances' => array_column($forMode($d['distances'], $id), 'label'),
-                'pickups' => array_map(static fn($pickup) => array_intersect_key($pickup, array_flip(['id', 'label', 'address', 'at', 'guidance', 'modality'])), $forMode($d['pickups'], $id)),
-                'kitTypes' => $id === 'oficial' ? array_map(static fn($kit) => ['id' => $kit['id'], 'label' => $kit['label'], 'additionalCents' => $kit['additionalCents'] ?? 0], $d['kits']) : [],
+                'distances' => array_map([self::class, 'text'], array_column($forMode($d['distances'], $id), 'label')),
+                'pickups' => array_map(static fn($pickup) => self::textFields(array_intersect_key($pickup, array_flip(['id', 'label', 'address', 'at', 'guidance', 'modality'])), ['label', 'address', 'guidance']), $forMode($d['pickups'], $id)),
+                'kitTypes' => $id === 'oficial' ? array_map(static fn($kit) => ['id' => $kit['id'], 'label' => self::text($kit['label']), 'additionalCents' => $kit['additionalCents'] ?? 0, 'cardAdditionalCents' => $kit['cardAdditionalCents'] ?? null], $d['kits']) : [],
                 'shirtEnabled' => $id === 'appai' && $d['shirtEnabled'], 'numberEnabled' => $id === 'appai' && $d['numberEnabled'],
-                'sizes' => $id === 'appai' && $d['shirtEnabled'] ? $d['sizes'] : [],
+                'sizes' => $id === 'appai' && $d['shirtEnabled'] ? array_map([self::class, 'text'], $d['sizes']) : [],
                 'shirtImage' => $id === 'appai' && $d['shirtEnabled'] ? self::image($d['shirtImageId']) : null,
                 'documents' => [...array_map(static fn($doc) => [
-                    'id' => $doc['id'], 'label' => $doc['label'], 'scope' => $doc['scope'], 'modality' => $doc['modality'], 'required' => $doc['required'], 'guidance' => $doc['guidance'],
+                    'id' => $doc['id'], 'label' => self::text($doc['label']), 'scope' => $doc['scope'], 'modality' => $doc['modality'], 'required' => $doc['required'], 'guidance' => self::text($doc['guidance']),
                     'requiresUpload' => $doc['requiresUpload'] ?? true, 'requiresSignature' => $doc['requiresSignature'],
-                    'purpose' => $doc['purpose'] ?? '', 'version' => $doc['libraryVersion'] ?: 1, 'template' => PublicModels::describe($doc['templateId'] ?? 0),
+                    'purpose' => self::text($doc['purpose'] ?? ''), 'version' => $doc['libraryVersion'] ?: 1, 'template' => self::textFields(PublicModels::describe($doc['templateId'] ?? 0), ['name']),
                 ], $forMode($documents, $id)), PersonalDocuments::requirement($id)],
             ];
         }
         return $editorial + [
             'priceCents' => $d['priceCents'], 'prices' => ['official' => $d['officialCents'], 'shirt' => $d['shirtCents'], 'number' => $d['numberCents']],
-            'raceDate' => $d['raceDate'], 'raceTime' => $d['raceTime'], 'location' => $d['location'],
+            'cardPrices' => ['official' => $d['officialCardCents'], 'shirt' => $d['shirtCardCents'], 'number' => $d['numberCardCents']],
+            'raceDate' => $d['raceDate'], 'raceTime' => $d['raceTime'], 'location' => self::text($d['location']),
             'opensAt' => $d['opensAt'], 'closesAt' => $d['closesAt'], 'status' => Repository::availability($d),
-            'modalities' => $modes, 'conditions' => array_values(array_map(static fn($c) => ['id' => $c['id'], 'text' => $c['text'], 'version' => $c['version'], 'active' => true], array_filter($d['conditions'], static fn($c) => $c['active']))),
-            'guidance' => $d['guidance'], 'contact' => $d['contact'], 'whatsappUrl' => $d['whatsappUrl'],
+            'modalities' => $modes, 'conditions' => array_values(array_map(static fn($c) => ['id' => $c['id'], 'text' => self::text($c['text']), 'version' => $c['version'], 'active' => true], array_filter($d['conditions'], static fn($c) => $c['active']))),
+            'guidance' => self::text($d['guidance']), 'contact' => self::text($d['contact']), 'whatsappUrl' => '',
         ];
     }
+    private static function text(string $value): string {
+        return html_entity_decode($value, ENT_QUOTES | ENT_HTML5 | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    private static function textFields(?array $value, array $keys): ?array {
+        foreach ($keys as $key) if (isset($value[$key])) $value[$key] = self::text($value[$key]);
+        return $value;
+    }
+
     private static function image(int $id): ?array {
         $image = $id ? wp_get_attachment_image_src($id, 'large') : false;
         return $image ? ['url' => $image[0], 'width' => $image[1], 'height' => $image[2], 'alt' => (string) get_post_meta($id, '_wp_attachment_image_alt', true)] : null;

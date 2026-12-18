@@ -1,7 +1,8 @@
+param([string]$OutputDirectory)
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $pluginRoot = Join-Path $repoRoot 'wordpress/plugins/re-almeida-kits'
-$releaseRoot = Join-Path $repoRoot 'wordpress/releases'
+$releaseRoot = if ($OutputDirectory) { $OutputDirectory } else { Join-Path $repoRoot 'wordpress/releases' }
 New-Item -ItemType Directory -Path $releaseRoot -Force | Out-Null
 Add-Type -AssemblyName System.IO.Compression
 $zipPath = Join-Path $releaseRoot 're-almeida-kits.zip'

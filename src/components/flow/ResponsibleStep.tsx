@@ -1,6 +1,13 @@
 import { Link } from "react-router-dom";
+import { formatIdentity, maskIdentityInput } from "../../state/identityMasks";
 import { useAccount } from "../../state/AccountContext";
-export default function ResponsibleStep() {
+export default function ResponsibleStep({
+  birth,
+  setBirth,
+}: {
+  birth: string;
+  setBirth: (value: string) => void;
+}) {
   const { profile } = useAccount();
   return (
     <>
@@ -23,6 +30,21 @@ export default function ResponsibleStep() {
         <label>
           CPF
           <input value={profile?.cpf ?? ""} readOnly />
+        </label>
+        <label>
+          Data de nascimento
+          <input
+            id="responsible-birth"
+            inputMode="numeric"
+            autoComplete="bday"
+            placeholder="DD/MM/AAAA"
+            required
+            readOnly={!!profile?.birthDate}
+            value={formatIdentity("birthDate", profile?.birthDate || birth)}
+            onChange={(event) =>
+              setBirth(maskIdentityInput("birthDate", event.currentTarget))
+            }
+          />
         </label>
         <Link
           className="button secondary"

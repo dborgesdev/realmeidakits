@@ -1,26 +1,16 @@
+import { useState } from "react";
+import type { PaymentMethod } from "../../state/pricing";
 import { Link } from "react-router-dom";
 import { formatIdentity } from "../../state/identityMasks";
-import { useCatalog } from "../../state/CatalogContext";
-import { totalPrice, money } from "../../state/pricing";
+import CheckoutSummary from "./CheckoutSummary";
 import { useRequest } from "../../state/RequestContext";
 import OrderSummary from "./OrderSummary";
 export default function ReviewStep() {
-  const { events } = useCatalog();
   const { draft } = useRequest();
-  const total = totalPrice(
-    draft.participants.flatMap((p) => p.items),
-    events,
-  );
+  const [method, setMethod] = useState<PaymentMethod>("pix");
   return (
     <>
       <h1>Confira sua solicitação</h1>
-      <p className="flow-total">
-        Total do serviço{" "}
-        <strong>
-          {money(total.known)}
-          {total.pending ? " + a confirmar" : ""}
-        </strong>
-      </p>
       <p>
         Pessoa responsável: {draft.responsible.name} · {draft.responsible.email}
       </p>
@@ -33,8 +23,7 @@ export default function ReviewStep() {
             {formatIdentity("birthDate", p.person.birthDate)} ·{" "}
             {formatIdentity("phone", p.person.phone)}
           </p>
-          <OrderSummary items={p.items} />
-          <p className="field-help">Solicitação ainda não enviada.</p>
+          <OrderSummary items={p.items} method={method} />
         </section>
       ))}
       <nav
@@ -54,6 +43,7 @@ export default function ReviewStep() {
           Rever condições
         </Link>
       </nav>
+      <CheckoutSummary method={method} setMethod={setMethod} />
     </>
   );
 }

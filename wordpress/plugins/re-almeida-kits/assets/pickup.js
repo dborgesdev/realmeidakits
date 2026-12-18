@@ -51,7 +51,12 @@
       card.append(text('h2', voucher.participant), text('p', voucher.race + ' · ' + voucher.modality),
         text('p', 'Solicitação ' + voucher.request), text('strong', voucher.label), text('p', voucher.reason));
       if (voucher.code) card.append(text('p', 'Código de conferência: ' + voucher.code));
-      if (voucher.collectedAt) card.append(text('p', new Date(voucher.collectedAt.replace(' ', 'T')).toLocaleString('pt-BR') + ' · Funcionário ' + voucher.actor + ' · Operação ' + voucher.operation));
+      if (voucher.collectedAt) {
+        const details = [new Date(voucher.collectedAt.replace(' ', 'T')).toLocaleString('pt-BR')];
+        if (voucher.actor) details.push('Funcionário ' + voucher.actor);
+        if (voucher.operation) details.push('Operação ' + voucher.operation);
+        card.append(text('p', details.join(' · ')));
+      }
       if (voucher.state === 'released') {
         const button = text('button', 'Confirmar retirada');
         button.type = 'button';

@@ -54,7 +54,7 @@ export default function OptionsStep({
               >
                 {race.modalities.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.label}
+                    {m.id === "appai" ? "Kit APPAI" : "Kit Oficial"}
                   </option>
                 ))}
               </select>
@@ -112,7 +112,7 @@ export default function OptionsStep({
             {item.modality === "appai" && (
               <>
                 <fieldset>
-                  <legend>Opção APPAI</legend>
+                  <legend>Opção do Kit APPAI</legend>
                   {mode.shirtEnabled !== false && (
                     <label className="radio">
                       <input

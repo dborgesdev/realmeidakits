@@ -34,7 +34,7 @@ final class DraftInput {
             if (is_wp_error($clean)) return $clean;
             $linked = $clean['directoryId'] ?? null;
             if (isset($participantIds[$clean['id']]) || ($linked && isset($used[$linked]))) {
-                return Identity::error('Participante repetido na solicitação.');
+                return Identity::error('Este participante já possui uma solicitação para esta corrida.');
             }
             $participantIds[$clean['id']] = true;
             if ($linked) $used[$linked] = true;
@@ -56,6 +56,7 @@ final class DraftInput {
             if ($matches) $accepted[$id] = $matches;
         }
         $stage = $input['stage'] ?? 'pedido';
+        if ($stage === 'pagamento') $stage = 'revisao';
         if (!in_array($stage, self::STAGES, true)) return Identity::error('Etapa inválida.');
         $next = max(array_map(static fn($p) => (int) substr($p['id'], 1), $participants)) + 1;
         $preferred = $input['preferredModality'] ?? null;
@@ -81,6 +82,10 @@ final class DraftInput {
         if ($linked !== null && (!is_int($linked) || !isset($directory[$linked]))) {
             return Identity::error('Participante não pertence ao titular.', 403);
         }
+        if (isset($row['source'])) {
+            if (!in_array($row['source'], ['', 'new', 'self', 'saved'], true)) return Identity::error('Seleção de participante inválida.');
+            $result['source'] = $row['source'];
+        }
         $person = $row['person'] ?? [];
         if (!is_array($person)) return Identity::error('Dados pessoais inválidos.');
         $limits = ['name' => 80, 'cpf' => 14, 'birthDate' => 10, 'phone' => 16, 'email' => 120];
@@ -101,6 +106,10 @@ final class DraftInput {
                 return Identity::error('Versão de participante inválida.');
             }
             $result['directoryVersion'] = $version;
+            $registered = $directory[$linked]['person'];
+            if ($result['person']['birthDate'] === '' && $result['person']['cpf'] === $registered['cpf']) {
+                $result['person']['birthDate'] = $registered['birthDate'];
+            }
         }
         $seen = [];
         foreach ($row['items'] as $item) {
@@ -120,7 +129,7 @@ final class DraftInput {
             ];
             foreach ($options as $field => $values) {
                 $value = $item[$field] ?? '';
-                if ($value !== '' && !in_array($value, $values, true)) return Identity::error('Uma opção da corrida mudou. Revise a configuração.');
+                if ($value !== '' && !in_array($value, $values, true)) $value = '';
                 $choice[$field] = $value;
             }
             if ($choice['kit'] === '') $choice['kit'] = $mode['shirtEnabled'] ? 'camiseta' : 'numero';
@@ -133,18 +142,25 @@ final class DraftInput {
             if (!is_array($files)) return Identity::error('Referências de documentos inválidas.');
             $requirements = array_column(array_filter($mode['documents'], static fn($doc) => $doc['requiresUpload'] !== false), null, 'id');
             foreach ($files as $requirement => $token) {
-                $context = DraftDocuments::context($result, $choice, (string) $requirement);
+                $context = DraftDocuments::context($result, $choice, (string) $requirement,
+                    $requirements[$requirement]['version'] ?? null);
                 $grant = $requirement === PersonalDocuments::ID && is_string($token) ? PersonalDocuments::grant($owner, $token) : null;
-                if ($grant && $linked && $grant['context'] === $context && $grant['cpf'] === $result['person']['cpf'] &&
+                if ($grant && isset($requirements[$requirement]) && $linked && $grant['context'] === $context && $grant['cpf'] === $result['person']['cpf'] &&
                     $grant['draft'] === (RequestDrafts::load($owner)['key'] ?? null)) {
-                    $choice['documents']->{$requirement} = $token;
+                    if (!PrivateDocumentStore::missing((int) $grant['owner'], $grant['token'])) {
+                        $choice['documents']->{$requirement} = $token;
+                    }
                     continue;
                 }
                 $record = is_string($token) ? PrivateDocumentStore::record($owner, $token) : null;
-                if (!$linked || !isset($requirements[$requirement]) || !$record ||
-                    $record['context'] !== $context) {
-                    return Identity::error('Documento não pertence a esta inscrição ou a exigência mudou.', 403);
+                $recordContext = $record['context'] ?? null;
+                $legacyContext = $context;
+                unset($legacyContext['version']);
+                if (!$linked || !isset($requirements[$requirement]) ||
+                    ($recordContext !== $context && $recordContext !== $legacyContext)) {
+                    continue;
                 }
+                if (PrivateDocumentStore::missing($owner, $token)) continue;
                 $choice['documents']->{$requirement} = $token;
             }
             $result['items'][] = $choice;

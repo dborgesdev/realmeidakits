@@ -73,7 +73,7 @@ final class Accounts {
     public static function profile(int $id): array {
         $user=get_userdata($id);$stored=get_user_meta($id,'_rak_profile',true);
         if(!is_array($stored))$stored=[];
-        return ['id'=>$id,'name'=>$stored['name']??$user->display_name,'cpf'=>get_user_meta($id,'_rak_cpf',true)?:get_user_meta($id,'billing_cpf',true),'birthDate'=>$stored['birthDate']??get_user_meta($id,'billing_birthdate',true),'phone'=>$stored['phone']??get_user_meta($id,'billing_phone',true),'email'=>$user->user_email];
+        return ['id'=>$id,'name'=>$stored['name']??$user->display_name,'cpf'=>get_user_meta($id,'_rak_cpf',true)?:get_user_meta($id,'billing_cpf',true),'birthDate'=>Identity::birthDate((string) ($stored['birthDate']??'')) ?: Identity::birthDate((string) get_user_meta($id,'billing_birthdate',true)),'phone'=>$stored['phone']??get_user_meta($id,'billing_phone',true),'email'=>$user->user_email];
     }
     public static function update(int $id,array $input) {
         $data=Identity::person($input,true);if(is_wp_error($data))return $data;
@@ -88,7 +88,11 @@ final class Accounts {
     }
     public static function participants(int $owner): array {
         global $wpdb;$rows=$wpdb->get_results($wpdb->prepare('SELECT id,data,version FROM '.self::table('participants').' WHERE owner_id=%d ORDER BY id',$owner));
-        return array_map(static fn($row)=>['id'=>(int)$row->id,'version'=>(int)$row->version,'person'=>json_decode($row->data,true)],$rows);
+        return array_map(static function ($row): array {
+            $person = json_decode($row->data, true) ?: [];
+            $person['birthDate'] = Identity::birthDate((string) ($person['birthDate'] ?? ''));
+            return ['id' => (int) $row->id, 'version' => (int) $row->version, 'person' => $person];
+        }, $rows);
     }
     public static function saveParticipant(int $owner,array $input,int $id=0) {
         $data=Identity::person($input);if(is_wp_error($data))return $data;

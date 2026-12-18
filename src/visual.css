@@ -713,3 +713,58 @@ footer p,
 .account-page > section[id] {
   scroll-margin-top: 24px;
 }
+
+[data-race-modalities][hidden] {
+  display: none;
+}
+
+.page-title.race-filter-title {
+  margin-bottom: 0;
+}
+
+.race-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 24px 0 32px;
+}
+
+.race-filter button {
+  min-height: 44px;
+  padding: 8px clamp(10px, 3vw, 18px);
+  border: 1px solid #d5d5d5;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--rak-ink);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.race-filter button:hover {
+  border-color: var(--rak-action);
+  color: var(--rak-action);
+}
+
+.race-filter button[aria-pressed="true"] {
+  border-color: var(--rak-action);
+  background: var(--rak-action);
+  color: #fff;
+}
+
+.race-filter button[aria-pressed="true"]:hover {
+  border-color: var(--rak-hover);
+  background: var(--rak-hover);
+}
+
+.race-filter button:focus-visible {
+  outline: 2px solid var(--rak-action);
+  outline-offset: 2px;
+}
+
+@media (max-width: 380px) {
+  .race-filter button {
+    padding-inline: 8px;
+    font-size: 0.875rem;
+  }
+}

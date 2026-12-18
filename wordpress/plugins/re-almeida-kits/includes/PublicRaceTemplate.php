@@ -2,6 +2,8 @@
 namespace ReAlmeida\Kits;
 defined('ABSPATH') || exit;
 $assets = PublicPages::assets();
+$filter = $_GET['modalidade'] ?? '';
+if (!in_array($filter, ['oficial', 'appai'], true)) $filter = '';
 $availability = static fn(array $entry): string => $entry['status'] === 'open' ? 'available' : 'closed';
 ?>
 <!doctype html>
@@ -59,16 +61,21 @@ $availability = static fn(array $entry): string => $entry['status'] === 'open' ?
         <?php elseif ($race): ?>
             <?php $entry = $race; require __DIR__ . '/PublicRaceDetail.php'; ?>
         <?php else: ?>
-            <div class="page-title">
+            <div class="page-title race-filter-title">
                 <span class="eyebrow">PARA VOCÊ OU MAIS PESSOAS</span>
                 <h1>Escolha suas corridas</h1>
                 <p>Selecione uma ou várias corridas e configure as opções de cada participante.</p>
             </div>
-            <div id="public-preference"></div>
+            <form action="/corridas" method="get" id="public-race-filter" class="race-filter" role="group" aria-label="Modalidades da corrida">
+                <?php foreach (['' => 'Todas', 'oficial' => 'Kit Oficial', 'appai' => 'Kit APPAI'] as $id => $label): ?>
+                    <button type="submit" name="modalidade" value="<?= esc_attr($id) ?>" aria-pressed="<?= $filter === $id ? 'true' : 'false' ?>"><?= esc_html($label) ?></button>
+                <?php endforeach; ?>
+            </form>
+            <?php $matches = !$filter ? $catalog : array_filter($catalog, static fn($entry) => in_array($filter, array_column($entry['modalities'] ?? [], 'id'), true)); ?>
+            <p role="status" id="public-race-empty" <?= $matches ? 'hidden' : '' ?>><?= $catalog ? 'Nenhuma corrida para a modalidade selecionada.' : 'Nenhuma corrida publicada no momento.' ?></p>
             <div class="grid three">
-                <?php if (!$catalog): ?><p role="status">Nenhuma corrida publicada no momento.</p><?php endif; ?>
-                <?php foreach ($catalog as $entry): ?>
-                    <article class="event-card">
+                <?php foreach ($catalog as $key => $entry): ?>
+                    <article class="event-card" data-race-modalities="<?= esc_attr(implode(' ', array_column($entry['modalities'] ?? [], 'id'))) ?>" <?= $filter && !isset($matches[$key]) ? 'hidden' : '' ?>>
                         <div class="event-image">
                             <?php if (!empty($entry['image'])): ?>
                                 <?php PublicPages::image($entry['image'], '', true); ?>
@@ -81,7 +88,6 @@ $availability = static fn(array $entry): string => $entry['status'] === 'open' ?
                             <span class="availability <?= $availability($entry) ?>"><?= esc_html(PublicPages::availability($entry)) ?></span>
                             <p class="icon-line"><?= esc_html(PublicPages::date($entry['raceDate'] ?? '', 'd/m/Y') ?: 'Data a confirmar') ?><?= empty($entry['raceTime']) ? '' : esc_html(' · ' . $entry['raceTime']) ?></p>
                             <p class="icon-line"><?= esc_html(($entry['location'] ?? '') ?: 'Local a confirmar') ?></p>
-                            <p class="caption"><?= esc_html(implode(' · ', array_column($entry['modalities'] ?? [], 'label'))) ?></p>
                             <div class="card-selection">
                                 <div data-race-selection="<?= esc_attr($entry['id']) ?>"></div>
                             </div>

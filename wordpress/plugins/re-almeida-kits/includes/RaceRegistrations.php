@@ -3,6 +3,7 @@ namespace ReAlmeida\Kits;
 defined('ABSPATH') || exit;
 
 final class RaceRegistrations {
+    public const DUPLICATE = 'Este participante já possui uma solicitação para esta corrida.';
     public static function locked(callable $action) {
         global $wpdb;
         if ($wpdb instanceof \WP_SQLite_DB) return Accounts::locked('race_registration_checkout', $action);
@@ -40,12 +41,15 @@ final class RaceRegistrations {
                 $saved['person']['cpf'] !== ($person->person->cpf ?? '')) continue;
             foreach ($person->items as $item) $slots[] = ['cpf' => $saved['person']['cpf'], 'raceId' => $item->raceId, 'slot' => $person->id];
         }
-        $blocked = self::conflicts($slots, false);
+        $existing = empty($draft['key']) ? null : KitOrderRepository::find($owner, $draft['key']);
+        $exclude = $existing ? (int) $existing->id : 0;
+        if (!$exclude && !empty($draft['key'])) $exclude = (int) get_user_meta($owner, '_rak_draft_order_' . $draft['key'], true);
+        $blocked = self::conflicts($slots, true, $exclude);
         return ['conflicts' => array_values(array_map(static fn($line) => ['slot' => $line['slot'], 'raceId' => $line['raceId']], $blocked))];
     }
 
-    /** Caller holds the checkout lock. Unpaid attempts are never cancelled by this lookup. */
-    public static function conflicts(array $lines, bool $expire, int $exclude = 0): array {
+    /** Order creation must call this while holding the checkout lock. The lookup makes no writes. */
+    public static function conflicts(array $lines, bool $includePending, int $exclude = 0): array {
         if (!$lines || !KitOrderRepository::ready() || !function_exists('wc_get_order')) return [];
         global $wpdb;
         $table = Accounts::table('requests');
@@ -56,8 +60,12 @@ final class RaceRegistrations {
         $cpfs = array_unique(array_column($lines, 'cpf'));
         $before = PHP_INT_MAX;
         $blocked = [];
-        $clauses = implode(' OR ', array_fill(0, count($cpfs), 'snapshot LIKE %s'));
-        $values = array_map(static fn($cpf) => '%' . $wpdb->esc_like('"' . $cpf . '"') . '%', $cpfs);
+        $forms = $cpfs;
+        foreach ($cpfs as $cpf) {
+            if (strlen($cpf) === 11) $forms[] = substr($cpf, 0, 3) . '.' . substr($cpf, 3, 3) . '.' . substr($cpf, 6, 3) . '-' . substr($cpf, 9);
+        }
+        $clauses = implode(' OR ', array_fill(0, count($forms), 'snapshot LIKE %s'));
+        $values = array_map(static fn($cpf) => '%' . $wpdb->esc_like('"' . $cpf . '"') . '%', $forms);
         do {
             $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM $table WHERE id<%d AND ($clauses) ORDER BY id DESC LIMIT 100", $before, ...$values));
             foreach ($rows as $row) {
@@ -65,15 +73,20 @@ final class RaceRegistrations {
                 if ((int) $row->id === $exclude) continue;
                 $snapshot = json_decode($row->snapshot, true) ?: [];
                 $matches = [];
-                foreach ($snapshot['lines'] ?? [] as $old) {
+                foreach ($snapshot['lines'] ?? [] as $index => $old) {
                     [$person] = RequestQueue::item($snapshot, $old);
-                    $key = ($old['cpf'] ?? $person['cpf'] ?? '') . ':' . $old['raceId'];
-                    if (isset($pairs[$key])) $matches[$key] = $pairs[$key];
+                    $key = Identity::digits($old['cpf'] ?? $person['cpf'] ?? '') . ':' . $old['raceId'];
+                    if (isset($pairs[$key])) $matches[$key] = [$old, $index];
                 }
                 if (!$matches) continue;
                 $order = $row->order_id ? wc_get_order((int) $row->order_id) : null;
-                if (!$order || (int) $order->get_customer_id() !== (int) $row->owner_id) continue;
-                if (RequestQueue::paid($order)) $blocked += $matches;
+                if ($order && (int) $order->get_customer_id() !== (int) $row->owner_id) continue;
+                $paid = RequestQueue::paid($order);
+                $pending = $order && $includePending && PaymentLifecycle::blocks($order);
+                foreach ($matches as $key => [$old, $index]) {
+                    $used = VoucherRepository::get((int) $row->id, (int) $index)?->state === 'used';
+                    if ($paid || $used || ($pending && RequestFinance::open($old))) $blocked[$key] = $pairs[$key];
+                }
             }
         } while (count($rows) === 100 && count($blocked) < count($pairs));
         return array_values($blocked);

@@ -5,7 +5,7 @@ export default function TrackingPage() {
       <div className="page-title">
         <h1>Meus pedidos</h1>
       </div>
-      <OrderHistory />
+      <OrderHistory showGroupPrompt />
     </div>
   );
 }

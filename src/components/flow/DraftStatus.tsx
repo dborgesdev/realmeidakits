@@ -1,3 +1,4 @@
+import DiscardDraft from "./DiscardDraft";
 import { useEffect } from "react";
 import { useRequest } from "../../state/RequestContext";
 
@@ -16,6 +17,7 @@ export default function DraftStatus({ stage }: { stage?: string }) {
   return (
     <div className="error-summary">
       <p role="alert">{persistence.error}</p>
+      <DiscardDraft />
       <button type="button" className="text-button" onClick={persistence.retry}>
         Tentar novamente
       </button>

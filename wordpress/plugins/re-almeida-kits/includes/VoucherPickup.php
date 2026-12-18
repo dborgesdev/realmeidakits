@@ -46,9 +46,11 @@ final class VoucherPickup {
         $line = $snapshot['lines'][$voucher->line_index] ?? [];
         return ['token' => $voucher->token, 'code' => VoucherRepository::code($voucher), 'request' => (int) $row->id, 'participant' => $line['participant'] ?? '',
             'race' => $line['race'] ?? '', 'modality' => ($line['modality'] ?? '') === 'appai' ? 'APPAI' : 'Kit Oficial',
-            'state' => $voucher->state, 'label' => Vouchers::STATES[$voucher->state], 'reason' => $voucher->reason,
+            'state' => $voucher->state, 'label' => Vouchers::STATES[$voucher->state],
+            'reason' => PickupStaff::restricted() ? 'Consulte a situação do voucher antes de confirmar a retirada.' : $voucher->reason,
             'collectedAt' => $voucher->collected_at ? $voucher->collected_at . 'Z' : null,
-            'actor' => $voucher->collected_by ? (int) $voucher->collected_by : null, 'operation' => $voucher->operation_id];
+            'actor' => !PickupStaff::restricted() && $voucher->collected_by ? (int) $voucher->collected_by : null,
+            'operation' => PickupStaff::restricted() ? null : $voucher->operation_id];
     }
 
     public static function lookup(\WP_REST_Request $request) {
@@ -120,6 +122,18 @@ final class VoucherPickup {
         nocache_headers();
         header('Referrer-Policy: no-referrer');
         printf('<div class="wrap rak-pickup" data-api="%s" data-nonce="%s"><h1>Conferência de retirada</h1><p>A leitura consulta o voucher. Confirme a retirada somente após conferir os dados.</p>', esc_url(rest_url('re-almeida/v1/pickup/')), esc_attr(wp_create_nonce('wp_rest')));
+        if (PickupStaff::restricted()) {
+            printf('<p><a href="%s">Meu perfil e senha</a> · <a href="%s">Sair</a></p>', esc_url(admin_url('profile.php')), esc_url(wp_logout_url()));
+        }
+        if (current_user_can(PickupStaff::EXPORT)) {
+            printf('<form method="post" action="%s"><input type="hidden" name="action" value="rak_pickup_export">', esc_url(admin_url('admin-post.php')));
+            wp_nonce_field('rak_pickup_export');
+            echo '<label>Corrida para exportar <select name="race"><option value="">Todas as corridas</option>';
+            foreach (get_posts(['post_type' => 'corrida', 'post_status' => 'publish', 'numberposts' => -1]) as $race) {
+                printf('<option value="%d">%s</option>', $race->ID, esc_html(get_the_title($race)));
+            }
+            echo '</select></label><button class="button">Exportar planilha de conferência</button></form>';
+        }
         echo '<button class="button" type="button" id="rak-camera">Abrir câmera</button> <button class="button" type="button" id="rak-stop" hidden>Fechar câmera</button><video id="rak-video" playsinline muted hidden></video>';
         echo '<form id="rak-code"><label>Código do voucher ou URL do QR Code<input id="rak-token" autocomplete="off" required maxlength="2048"></label><button class="button">Consultar código</button></form>';
         echo '<form id="rak-search"><label>CPF, nome do participante, solicitação ou corrida<input id="rak-query" type="search" autocomplete="off" minlength="2" maxlength="100" required></label><button class="button">Pesquisar</button></form><p role="status" aria-live="polite" id="rak-status"></p><div id="rak-results"></div></div>';

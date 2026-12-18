@@ -27,6 +27,7 @@ export type ModalityConfig = {
   }[];
   kitTypes?: string[];
   kitAdditions?: Record<string, number>;
+  cardKitAdditions?: Record<string, number | null>;
   shirtEnabled?: boolean;
   numberEnabled?: boolean;
   shirtImage?: string;
@@ -46,6 +47,7 @@ export type Race = {
   contact?: string;
   source?: "wordpress";
   priceCents: number | null;
+  cardPrices?: Race["prices"];
   prices?: {
     official: number | null;
     shirt: number | null;
@@ -86,7 +88,9 @@ export type Responsible = {
   phone: string;
   identifier: string;
 };
+export type ParticipantSource = "" | "new" | "self" | "saved";
 export type Participant = {
+  source?: ParticipantSource;
   directoryId?: number;
   directoryVersion?: number;
   id: string;

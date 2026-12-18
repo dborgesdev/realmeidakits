@@ -1,5 +1,6 @@
 import { useAccount } from "../state/AccountContext";
 import { useState, useRef } from "react";
+import { validBirthDate } from "../state/identityRules";
 import { persistParticipants } from "../state/persistParticipants";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { useCatalog } from "../state/CatalogContext";
@@ -7,6 +8,7 @@ import { useRequest } from "../state/RequestContext";
 import { pendingStage, stages, stageLabels } from "../state/requestRules";
 import RequestRacePicker from "../components/flow/RequestRacePicker";
 import RequestIntro from "../components/flow/RequestIntro";
+import DiscardDraft from "../components/flow/DiscardDraft";
 import DraftStatus from "../components/flow/DraftStatus";
 import Progress from "../components/flow/Progress";
 import QuantityStep from "../components/flow/QuantityStep";
@@ -14,8 +16,8 @@ import ResponsibleStep from "../components/flow/ResponsibleStep";
 import ParticipantsStep from "../components/flow/ParticipantsStep";
 import DocumentsStep from "../components/flow/DocumentsStep";
 import ConditionsStep from "../components/flow/ConditionsStep";
+import ExistingOrderReview from "../components/flow/ExistingOrderReview";
 import ReviewStep from "../components/flow/ReviewStep";
-import PaymentStep from "../components/flow/PaymentStep";
 import { firstIssue, type FlowIssue } from "../state/validationRules";
 import {
   FlowFeedback,
@@ -29,6 +31,7 @@ export default function RequestPage() {
   const { stage = "pedido" } = useParams();
   const navigate = useNavigate();
   const { draft, resize, persistence, setDraft } = useRequest();
+  const [birth, setBirth] = useState("");
   const [issue, setIssue] = useState<FlowIssue | null>(null);
   const [navigation, setNavigation] = useState<PanelNavigation | null>(null);
   const [checkingAssignments, setCheckingAssignments] = useState(false);
@@ -60,13 +63,24 @@ export default function RequestPage() {
         <Link to="/conta">Minha conta</Link>
       </div>
     );
+  const orderId = new URLSearchParams(location.search).get("pedido");
+  const revisiting =
+    stage === "revisao" && orderId && /^[1-9][0-9]*$/.test(orderId);
   if (!account.profile)
     return (
       <Navigate
         replace
-        to={"/conta?continuar=" + encodeURIComponent("/solicitacao/" + stage)}
+        to={
+          "/conta?continuar=" +
+          encodeURIComponent(
+            "/solicitacao/" + stage + (revisiting ? "?pedido=" + orderId : ""),
+          )
+        }
       />
     );
+  if (revisiting) {
+    return <ExistingOrderReview key={orderId} id={orderId} />;
+  }
   if (
     persistence.status === "loading" ||
     (persistence.status === "error" && !persistence.loaded)
@@ -82,6 +96,7 @@ export default function RequestPage() {
     identificacao: "responsavel",
     dados: "participantes",
     confirmacao: "revisao",
+    pagamento: "revisao",
   };
   if (aliases[stage])
     return <Navigate replace to={`/solicitacao/${aliases[stage]}`} />;
@@ -99,6 +114,8 @@ export default function RequestPage() {
         </Link>
       </div>
     );
+  if (step > 1 && !account.profile.birthDate)
+    return <Navigate replace to="/solicitacao/responsavel" />;
   const pending = pendingStage(draft, events, account.participantLimit);
   const blocked = stages.indexOf(pending);
   if (step > blocked && blocked < 5)
@@ -128,6 +145,34 @@ export default function RequestPage() {
         },
       );
       return;
+    }
+    if (step === 1 && account.profile && !account.profile.birthDate) {
+      if (!validBirthDate(birth)) {
+        setIssue({
+          target: "flow-error-summary",
+          message:
+            "Informe uma data de nascimento válida no formato DD/MM/AAAA.",
+        });
+        document.getElementById("responsible-birth")?.focus();
+        return;
+      }
+      advancing.current = true;
+      setCheckingAssignments(true);
+      try {
+        await account.updateProfile({ ...account.profile, birthDate: birth });
+      } catch (cause) {
+        setIssue({
+          target: "flow-error-summary",
+          message:
+            cause instanceof Error
+              ? cause.message
+              : "Não foi possível salvar a data de nascimento.",
+        });
+        return;
+      } finally {
+        advancing.current = false;
+        setCheckingAssignments(false);
+      }
     }
     if (step === 2) {
       advancing.current = true;
@@ -180,7 +225,7 @@ export default function RequestPage() {
             setIssue({
               target: "flow-error-summary",
               message:
-                "Já existe um pedido para um dos participantes nesta corrida. Remova essa corrida apenas do participante indicado antes de continuar.",
+                "Este participante já possui uma solicitação para esta corrida.",
             });
             return;
           }
@@ -194,7 +239,7 @@ export default function RequestPage() {
       setCheckingAssignments(false);
       advancing.current = false;
     }
-    if (step === 6) return;
+    if (step === stages.length - 1) return;
     navigate(`/solicitacao/${stages[step + 1]}`);
   }
   return (
@@ -207,6 +252,7 @@ export default function RequestPage() {
           participants={draft.participants.length}
         />
         <DraftStatus stage={stage} />
+        {persistence.status !== "error" && <DiscardDraft />}
         <Progress step={step} />
         <FlowFeedback
           issue={issue}
@@ -229,12 +275,13 @@ export default function RequestPage() {
                 style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
               >
                 {step === 0 && <QuantityStep />}
-                {step === 1 && <ResponsibleStep />}
+                {step === 1 && (
+                  <ResponsibleStep birth={birth} setBirth={setBirth} />
+                )}
                 {step === 2 && <ParticipantsStep />}
                 {step === 3 && <DocumentsStep />}
                 {step === 4 && <ConditionsStep />}
                 {step === 5 && <ReviewStep />}
-                {step === 6 && <PaymentStep />}
               </fieldset>
               {visibleIssue && (
                 <div
@@ -265,7 +312,7 @@ export default function RequestPage() {
                 >
                   ← Voltar
                 </Link>
-                {step < 6 && (
+                {step < stages.length - 1 && (
                   <button
                     className="button"
                     type="submit"
@@ -273,9 +320,7 @@ export default function RequestPage() {
                   >
                     {checkingAssignments
                       ? "Salvando participantes…"
-                      : step === 5
-                        ? "Revisar e finalizar →"
-                        : "Continuar →"}
+                      : "Continuar →"}
                   </button>
                 )}
               </div>

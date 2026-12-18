@@ -22,9 +22,9 @@ export default function Hero() {
           opções para quem já tem inscrição oficial ou é associado à APPAI.
         </p>
         <div className="actions">
-          <Action to="/corridas">Solicitar meu kit</Action>
+          <Action to="/corridas?modalidade=oficial">Kit Oficial</Action>
           <Action to="/corridas?modalidade=appai" secondary>
-            Sou associado à APPAI
+            Kit APPAI
           </Action>
         </div>
         <div className="hero-benefits">
