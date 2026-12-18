@@ -1,7 +1,7 @@
 === Re Almeida Kits ===
 Requires at least: 6.7
 Requires PHP: 8.3
-Stable tag: 1.14.0
+Stable tag: 1.14.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -46,6 +46,10 @@ Não cadastre documentos pessoais: somente exigências públicas.
 Textos das condições possuem histórico privado e versão incremental.
 
 == Changelog ==
+
+= 1.14.1 =
+Exportação XLSX de retiradas conforme o modelo aprovado, com 15 colunas, filtros do painel
+e somente solicitações com pagamento confirmado. Permissões existentes e esquema 6 preservados.
 
 = 1.8.1 =
 Nova inscrição direta e reutilização de identificação do histórico do próprio titular.

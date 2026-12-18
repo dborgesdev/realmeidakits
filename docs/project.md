@@ -1,5 +1,11 @@
 # Re Almeida Kits — projeto e histórico
 
+## Exportação de retiradas — 18/12/2026
+
+Plugin **1.14.1 / esquema 6**. A aba **Retiradas** segue as 15 colunas do modelo aprovado, com uma linha por participante e corrida, somente para solicitações com pagamento confirmado. A exportação respeita os filtros e as permissões do painel, ordena por corrida e nome e preserva os zeros iniciais. Os horários seguem o fuso configurado no WordPress.
+
+A validação pontual usou dados de DEMONSTRAÇÃO para conferir filtros, seleção, múltiplos participantes e corridas, exclusão de não pagos e formatação no Excel. A exportação foi aplicada manualmente e conferida em produção pelo responsável antes da consolidação no Git. A versão 1.14.1 registra esse ajuste no código-fonte do plugin. O frontend e os pacotes de distribuição existentes permanecem na versão 1.14.0.
+
 ## Pagamento por modalidade e grupos de WhatsApp
 
 Versão de homologação **1.14.0 / esquema 6**. A revisão compara Pix e cartão sem sair das seis etapas, e os grupos aparecem somente para pedidos com pagamento confirmado. Consulte as regras, procedimentos e limitações da [homologação 1.14.0](pagamentos-e-grupos-1.14.0.md).

@@ -106,7 +106,7 @@ final class RequestQueue {
                     [$person, $item] = self::item($snapshot, $line);
                     $holder = $snapshot['responsible']['name'] ?? '';
                     $registration = $item['registration'] ?? $line['registration'] ?? '';
-                    $entry = ['row' => $row, 'index' => $index, 'line' => $line, 'holder' => $holder, 'item' => $item,
+                    $entry = ['row' => $row, 'index' => $index, 'line' => $line, 'holder' => $holder, 'item' => $item, 'person' => $person,
                         'cpf' => $person['cpf'] ?? '', 'registration' => $registration, 'version' => $operations['version'], 'order' => $order, 'voucher' => $voucher];
                     if (self::matches($entry, $filters)) yield $entry;
                 }
