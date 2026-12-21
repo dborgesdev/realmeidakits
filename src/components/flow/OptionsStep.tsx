@@ -14,7 +14,7 @@ export default function OptionsStep({
   items: RaceSelection[];
 }) {
   const { events } = useCatalog();
-  const { updateItem: editItem, assign } = useRequest();
+  const { draft, updateItem: editItem, assign } = useRequest();
   const { field } = useFlowFeedback();
   const updateItem = (id: string, patch: Partial<RaceSelection>) =>
     editItem(participantId, id, patch);
@@ -42,24 +42,38 @@ export default function OptionsStep({
             >
               Remover corrida
             </button>
-            <label>
-              Modalidade
-              <select
-                {...field(controlId("modality", participantId, race.id))}
-                aria-label={`Modalidade — ${race.name}`}
-                value={item.modality}
-                onChange={(e) =>
-                  updateItem(race.id, { modality: e.target.value as Modality })
-                }
-              >
-                {race.modalities.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id === "appai" ? "Kit APPAI" : "Kit Oficial"}
-                  </option>
-                ))}
-              </select>
-              <FieldError id={controlId("modality", participantId, race.id)} />
-            </label>
+            {draft.raceModalities?.[race.id] === item.modality ||
+            race.modalities.length === 1 ? (
+              <p>
+                Modalidade{" "}
+                <strong>
+                  {item.modality === "appai" ? "Kit APPAI" : "Kit Oficial"}
+                </strong>
+              </p>
+            ) : (
+              <label>
+                Modalidade
+                <select
+                  {...field(controlId("modality", participantId, race.id))}
+                  aria-label={`Modalidade — ${race.name}`}
+                  value={item.modality}
+                  onChange={(e) =>
+                    updateItem(race.id, {
+                      modality: e.target.value as Modality,
+                    })
+                  }
+                >
+                  {race.modalities.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.id === "appai" ? "Kit APPAI" : "Kit Oficial"}
+                    </option>
+                  ))}
+                </select>
+                <FieldError
+                  id={controlId("modality", participantId, race.id)}
+                />
+              </label>
+            )}
             <div className="form-grid">
               <label>
                 Distância

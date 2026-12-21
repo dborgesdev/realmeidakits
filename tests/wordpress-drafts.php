@@ -69,6 +69,7 @@ try {
     if (is_wp_error($config)) throw new RuntimeException($config->get_error_message());
     ReAlmeida\Kits\Repository::save($race, $config);
     $draft['selectedRaceIds'] = [(string) $race];
+    $draft['raceModalities'] = [(string) $race => 'oficial'];
     $draft['participants'][0]['items'] = [[
         'raceId' => (string) $race, 'modality' => 'oficial', 'distance' => '5 km',
         'documents' => ['requisito-removido' => str_repeat('a', 32), 'rak-personal-identity' => str_repeat('b', 32)],
@@ -77,6 +78,10 @@ try {
     expect_draft($clean->get_status() === 200 && !(array) $clean->get_data()['draft']['participants'][0]['items'][0]['documents'] &&
         $clean->get_data()['draft']['participants'][0]['items'][0]['distance'] === '5 km',
         'referências obsoletas são descartadas e as demais escolhas são preservadas');
+    $restored = draft_call('GET')->get_data()['draft'];
+    expect_draft($restored->raceModalities->{(string) $race} === 'oficial' &&
+        $restored->participants[0]->items[0]->modality === 'oficial',
+        'modalidade da corrida e modalidade da inscrição sobrevivem ao salvamento');
 
     $current = ReAlmeida\Kits\RequestDrafts::load($users[0]);
     $historical = ReAlmeida\Kits\KitOrderRepository::reserve($users[0], $current['key'], ['demo' => true]);

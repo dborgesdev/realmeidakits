@@ -60,8 +60,16 @@ final class DraftInput {
         if (!in_array($stage, self::STAGES, true)) return Identity::error('Etapa inválida.');
         $next = max(array_map(static fn($p) => (int) substr($p['id'], 1), $participants)) + 1;
         $preferred = $input['preferredModality'] ?? null;
+        $raceModalities = [];
+        foreach ($races as $id => $race) {
+            $mode = $input['raceModalities'][$id] ?? null;
+            if ($mode && in_array($mode, array_column($race['modalities'] ?? [], 'id'), true)) {
+                $raceModalities[$id] = $mode;
+            }
+        }
         return [
             'selectedRaceIds' => $ids,
+            'raceModalities' => (object) $raceModalities,
             'participants' => $participants,
             'acceptedConditions' => (object) $accepted,
             'preferredModality' => in_array($preferred, ['appai', 'oficial'], true) ? $preferred : null,

@@ -35,7 +35,7 @@ const Context = createContext<{
   setStage: (stage: string) => void;
   persistence: ReturnType<typeof useRemoteDraft>;
   setDraft: Dispatch<SetStateAction<Draft>>;
-  toggleRace: (race: Race) => void;
+  toggleRace: (race: Race, modality?: Modality) => void;
   updateItem: (
     personId: string,
     raceId: string,
@@ -175,7 +175,8 @@ export function RequestProvider({ children }: { children: ReactNode }) {
         persistence,
         prefer,
         setDraft,
-        toggleRace: (race) => storeDraft((d) => selectForNewOrder(d, race)),
+        toggleRace: (race, modality) =>
+          storeDraft((d) => selectForNewOrder(d, race, modality)),
         assign: (id, race) => setDraft((d) => assignRace(d, id, race)),
         resize: (count) =>
           setDraft((d) => resizeParticipants(d, count, participantLimit)),

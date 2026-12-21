@@ -10,7 +10,9 @@ export default function SelectionSummary({
   publicPage?: boolean;
 }) {
   const { events } = useCatalog();
-  const { draft } = useRequest();
+  const { draft, persistence } = useRequest();
+  const waitingForSave =
+    publicPage && (persistence.status === "loading" || persistence.dirty);
   const configured =
     draft.prepared &&
     draft.participants.every((p) =>
@@ -71,18 +73,38 @@ export default function SelectionSummary({
             {events
               .filter((r) => draft.selectedRaceIds.includes(r.id))
               .map((r) => (
-                <li key={r.id}>{r.name}</li>
+                <li key={r.id}>
+                  {r.name}
+                  {draft.raceModalities?.[r.id] === "oficial" &&
+                    " · Kit Oficial"}
+                  {draft.raceModalities?.[r.id] === "appai" && " · Kit APPAI"}
+                </li>
               ))}
           </ul>
         </details>
       </div>
-      <Link
-        className="button"
-        reloadDocument={publicPage}
-        to="/solicitacao/pedido"
-      >
-        Continuar solicitação →
-      </Link>
+      {waitingForSave ? (
+        <span role="status">
+          {persistence.error || "Salvando sua seleção…"}
+          {persistence.error && (
+            <button
+              type="button"
+              className="text-button"
+              onClick={persistence.retry}
+            >
+              Tentar novamente
+            </button>
+          )}
+        </span>
+      ) : (
+        <Link
+          className="button"
+          reloadDocument={publicPage}
+          to="/solicitacao/pedido"
+        >
+          Continuar solicitação →
+        </Link>
+      )}
     </aside>
   );
 }

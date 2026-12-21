@@ -64,6 +64,27 @@ const events = fixtures.map((race) => ({
     race.status === "open" ? "2099-11-20T18:00:00-03:00" : race.closesAt,
 }));
 const [rio, primavera, cidade, closed] = events;
+test("catalog choices stay with each race and seed only its own assignments", () => {
+  let draft = selectForNewOrder(initialDraft(), rio, "appai");
+  draft = assignRace(draft, "p1", rio);
+  const first = draft.participants[0].items[0];
+  draft = selectForNewOrder(draft, primavera, "oficial");
+  draft = assignRace(draft, "p1", primavera);
+  assert.deepEqual(draft.raceModalities, {
+    [rio.id]: "appai",
+    [primavera.id]: "oficial",
+  });
+  assert.equal(draft.participants[0].items[0], first);
+  assert.deepEqual(
+    draft.participants[0].items.map(({ modality }) => modality),
+    ["appai", "oficial"],
+  );
+  assert.equal(selectForNewOrder(draft, cidade, "oficial"), draft);
+  draft = toggleSelection(draft, rio);
+  assert.deepEqual(draft.raceModalities, { [primavera.id]: "oficial" });
+  assert.equal(draft.participants[0].items.length, 1);
+});
+
 test("legacy entry preferences do not affect assignments and mixed modalities remain independent", () => {
   let d = preferModality(resizeParticipants(initialDraft(), 2), "appai");
   d.selectedRaceIds = [rio.id, primavera.id, cidade.id];

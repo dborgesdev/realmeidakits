@@ -109,6 +109,7 @@ export type DemoOrder = {
 };
 export type Draft = {
   preferredModality?: Modality;
+  raceModalities?: Partial<Record<string, Modality>>;
   acceptedConditions: ConditionAcceptances;
   selectedRaceIds: string[];
   participants: Participant[];

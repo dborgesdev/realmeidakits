@@ -21,12 +21,14 @@ test("the temporary draft is owner-bound, expires and omits personal data", () =
     const draft = initialDraft();
     draft.selectedRaceIds = ["12", "19"];
     draft.preferredModality = "appai";
+    draft.raceModalities = { 12: "oficial", 19: "appai" };
     draft.participants[0].person.name = "DEMONSTRAÇÃO";
     draft.participants[0].person.email = "qa@example.invalid";
     draft.participants[0].directoryId = 42;
     writeDraft(draft, 7);
     assert.deepEqual(readDraft(7).selectedRaceIds, ["12", "19"]);
     assert.equal(readDraft(7).preferredModality, "appai");
+    assert.deepEqual(readDraft(7).raceModalities, draft.raceModalities);
     assert.equal(readDraft(7).participants[0].person.name, "");
     assert.equal(readDraft(7).participants[0].directoryId, undefined);
     assert.deepEqual(readDraft(8).selectedRaceIds, []);
