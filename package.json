@@ -10,6 +10,7 @@
     "lint": "eslint .",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "plugin:zip": "powershell -NoProfile -File scripts/package-plugin.ps1",
+    "release:plugin": "powershell -NoProfile -File scripts/release-plugin.ps1",
     "preview": "vite preview --host 0.0.0.0",
     "format": "prettier --write src tests *.json *.ts *.js index.html README.md",
     "build:hostgator": "tsc -b && vite build --mode hostgator"

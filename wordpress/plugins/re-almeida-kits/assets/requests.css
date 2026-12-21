@@ -12,7 +12,15 @@
 .rak-bib { width: 85px; }
 .rak-empty { background: #fff; padding: 20px; border: 1px solid #c3c4c7; }
 #rak-feedback:not(:empty) { padding: 10px; border-left: 3px solid #2271b1; background: #fff; }
-#rak-detail { width: min(680px, 88vw); max-height: 78vh; overflow: auto; border: 1px solid #8c8f94; border-radius: 8px; padding: 20px; }
+#rak-detail { box-sizing: border-box; width: min(720px, 88vw); max-height: 78vh; overflow: auto; border: 1px solid #8c8f94; border-radius: 8px; padding: 20px; }
 #rak-detail::backdrop { background: rgb(0 0 0 / 50%); }
 .rak-doc { border-top: 1px solid #dcdcde; padding: 8px 0 14px; }
 .rak-doc h4 { margin: 8px 0; }
+.rak-order-values { display: grid; grid-template-columns: minmax(7rem, 1fr) 2fr; gap: 4px 12px; }
+.rak-order-values dt { font-weight: 600; }
+.rak-order-values dd { margin: 0; overflow-wrap: anywhere; }
+.rak-edit label { display: grid; gap: 4px; margin-block: 8px; }
+.rak-edit select { max-width: 100%; }
+.rak-edit fieldset { margin-block: 12px; }
+.rak-edit [hidden] { display: none; }
+.rak-table .button-link { text-align: left; }

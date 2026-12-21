@@ -134,7 +134,7 @@ XML;
         $order = $entry['order'];
         $voucher = $entry['voucher'];
         $appai = $line['modality'] === 'appai';
-        $identifier = trim($appai ? ($item['membership'] ?? '') : $entry['registration']);
+        $identifier = RequestQueue::registration($line, $item + ['registration' => $entry['registration'] ?? $line['registration'] ?? '']);
         $size = $item['size'] ?? $line['size'] ?? '';
         $chip = $appai ? ($item['kit'] ?? '') === 'numero'
             : $size === '' && preg_match('/\bchip\b/i', $item['kitType'] ?? $line['kitType'] ?? '');
@@ -143,7 +143,7 @@ XML;
         return [
             $line['race'],
             $created ? wp_date('d/m/Y H:i', $created->getTimestamp()) : '',
-            $pickupOnly ? '' : ($identifier !== '' ? $identifier : $order->get_order_number()),
+            $pickupOnly ? '' : $identifier,
             $pickupOnly ? '' : ($entry['cpf'] ?: ($line['cpf'] ?? '')),
             $line['participant'],
             $birth !== '' ? implode('/', array_reverse(explode('-', $birth))) : '',

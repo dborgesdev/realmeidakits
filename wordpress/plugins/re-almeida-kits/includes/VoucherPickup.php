@@ -43,7 +43,7 @@ final class VoucherPickup {
         if (is_wp_error($synced)) return $synced;
         $voucher = VoucherRepository::get((int) $row->id, (int) $voucher->line_index);
         $snapshot = json_decode($row->snapshot, true) ?: [];
-        $line = $snapshot['lines'][$voucher->line_index] ?? [];
+        $line = RequestOperations::line($row, $snapshot, (int) $voucher->line_index) ?? [];
         return ['token' => $voucher->token, 'code' => VoucherRepository::code($voucher), 'request' => (int) $row->id, 'participant' => $line['participant'] ?? '',
             'race' => $line['race'] ?? '', 'modality' => ($line['modality'] ?? '') === 'appai' ? 'APPAI' : 'Kit Oficial',
             'state' => $voucher->state, 'label' => Vouchers::STATES[$voucher->state],
@@ -87,14 +87,17 @@ final class VoucherPickup {
         global $wpdb;
         $table = Accounts::table('requests');
         $like = '%' . $wpdb->esc_like($cpf ?: $query) . '%';
-        $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM $table WHERE order_id IS NOT NULL AND (id=%d OR snapshot LIKE %s) ORDER BY id DESC LIMIT 30", $cpf ? 0 : absint($query), $like));
+        $edited = RequestOperations::editedRequests([$cpf ? '"' . $cpf . '"' : $query]);
+        $extra = $edited ? ' OR id IN (' . implode(',', $edited) . ')' : '';
+        $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM $table WHERE order_id IS NOT NULL AND (id=%d OR snapshot LIKE %s$extra) ORDER BY id DESC LIMIT 30", $cpf ? 0 : absint($query), $like));
         $results = [];
         foreach ($rows as $row) {
             $snapshot = json_decode($row->snapshot, true) ?: [];
             $synced = Vouchers::sync($row);
             if (is_wp_error($synced)) return $synced;
+            $lines = RequestOperations::lines($row, $snapshot);
             foreach ($synced as $index => $voucher) {
-                $line = $snapshot['lines'][$index];
+                $line = $lines[$index];
                 if ($cpf !== '') {
                     [$person] = RequestQueue::item($snapshot, $line);
                     if (Identity::digits($line['cpf'] ?? $person['cpf'] ?? '') !== $cpf) continue;

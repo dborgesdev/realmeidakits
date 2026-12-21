@@ -14,7 +14,7 @@ final class RequestFinance {
             if (!self::payable($row, $order)) throw new \Exception('Este pedido não pode ser retomado. Consulte Meus pedidos ou solicite atendimento.');
             $result = RaceRegistrations::locked(static function () use ($row) {
                 $snapshot = json_decode($row->snapshot, true) ?: [];
-                $lines = self::registrationLines($snapshot);
+                $lines = self::registrationLines($row, $snapshot);
                 if (RaceRegistrations::conflicts($lines, false)) return Identity::error(RaceRegistrations::DUPLICATE, 409);
                 if (self::inProgress((int) $row->owner_id, $lines, (int) $row->id)) {
                     return Identity::error('Já existe um pagamento em andamento para esta inscrição. Consulte Meus pedidos.', 409);
@@ -67,7 +67,7 @@ final class RequestFinance {
             foreach ($rows as $row) {
                 if ((int) $row->id === $exclude) continue;
                 $snapshot = json_decode($row->snapshot, true) ?: [];
-                if (!array_intersect($selected, $pairs(self::registrationLines($snapshot)))) continue;
+                if (!array_intersect($selected, $pairs(self::registrationLines($row, $snapshot)))) continue;
                 $order = RequestQueue::order($row);
                 if ($order && ($order->has_status('on-hold') || ($order->has_status('pending') && $order->get_transaction_id()))) {
                     return true;
@@ -78,12 +78,13 @@ final class RequestFinance {
         return false;
     }
 
-    private static function registrationLines(array $snapshot): array {
-        return array_map(static function (array $line) use ($snapshot): array {
+    public static function registrationLines(object $row, array $snapshot): array {
+        return array_map(static function (int $index) use ($row, $snapshot): array {
+            $line = RequestOperations::line($row, $snapshot, $index);
             [$person] = RequestQueue::item($snapshot, $line);
             $line['cpf'] = $line['cpf'] ?? $person['cpf'] ?? '';
             return $line;
-        }, $snapshot['lines'] ?? []);
+        }, array_keys($snapshot['lines'] ?? []));
     }
     public static function reconcile(int $orderId): void {
         $order = wc_get_order($orderId);
@@ -93,7 +94,7 @@ final class RequestFinance {
         $row = KitOrderRepository::get((int) $order->get_meta('_rak_request_id'));
         if (!$row) return;
         $snapshot = json_decode($row->snapshot, true) ?: [];
-        $conflicts = RaceRegistrations::conflicts(self::registrationLines($snapshot), false, (int) $row->id);
+        $conflicts = RaceRegistrations::conflicts(self::registrationLines($row, $snapshot), false, (int) $row->id);
         if ($conflicts && !$order->get_meta('_rak_payment_conflict')) {
             $order->update_meta_data('_rak_payment_conflict', gmdate('c')); $order->save();
             $order->add_order_note('Conflito com outro pagamento confirmado para participante/corrida. Não estornar automaticamente: conciliar com o gateway.');
@@ -104,7 +105,7 @@ final class RequestFinance {
     public static function resolved(object $row, $order): void {
         if (!$order || !$order->get_meta('_rak_payment_conflict') || !RequestQueue::paid($order)) return;
         $snapshot=json_decode($row->snapshot,true) ?: [];
-        if (!RaceRegistrations::conflicts(self::registrationLines($snapshot),false,(int)$row->id)) {
+        if (!RaceRegistrations::conflicts(self::registrationLines($row, $snapshot),false,(int)$row->id)) {
             $order->delete_meta_data('_rak_payment_conflict');$order->save();
             $order->add_order_note('Conflito operacional encerrado após revalidar os pagamentos WooCommerce: não há outro pagamento válido para os mesmos participantes/corridas.');
         }
@@ -117,7 +118,7 @@ final class RequestFinance {
             if (!$order || (int)$order->get_customer_id() !== (int)$row->owner_id || $order->is_paid() || $order->get_date_paid() || (float) $order->get_total_refunded() > 0 || !$order->has_status(['pending', 'on-hold', 'failed'])) return Identity::error('Pedido não habilitado para regularização externa.', 409);
             if (wc_format_decimal(str_replace(',', '.', $amount), 2) !== wc_format_decimal($order->get_total(), 2)) return Identity::error('O valor recebido deve corresponder ao total integral do pedido.');
             $snapshot = json_decode($row->snapshot, true) ?: [];
-            if (RaceRegistrations::conflicts(self::registrationLines($snapshot), false, $request)) return Identity::error('Já existe pagamento válido para participante/corrida. Concilie antes de regularizar.', 409);
+            if (RaceRegistrations::conflicts(self::registrationLines($row, $snapshot), false, $request)) return Identity::error('Já existe pagamento válido para participante/corrida. Concilie antes de regularizar.', 409);
             $event = ['id' => wp_generate_uuid4(), 'actor' => get_current_user_id(), 'at' => gmdate('c'), 'amount' => wc_format_decimal(str_replace(',', '.', $amount), 2), 'method' => sanitize_text_field($method), 'reference' => sanitize_text_field($reference)];
             $order->add_meta_data('_rak_external_receipt', $event);
             $order->set_payment_method('rak_external'); $order->set_payment_method_title($event['method']); $order->save();

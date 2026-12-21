@@ -1,5 +1,17 @@
 # Re Almeida Kits — projeto e histórico
 
+## Gestão de solicitações
+
+Plugin **1.14.3 / esquema 6**. Na Central, **Inscrição** exibe o número de inscrição do Kit Oficial ou a matrícula do Kit APPAI, inclusive em pedidos antigos. Campos ausentes ficam vazios na planilha e aparecem com um travessão na tela. **Visualizar** e o nome do participante abrem as etapas e os dados registrados de todo o pedido.
+
+**Editar** requer as permissões administrativas `manage_options` e `manage_rak_requests`. A correção vale para a linha selecionada, inclusive em pedidos pagos. As modalidades e as opções disponíveis vêm da corrida configurada. A troca exige justificativa e a diferença de valor ou a impossibilidade de calculá-la exige confirmação. O histórico operacional registra a correção. A compra original e as informações financeiras permanecem no WooCommerce.
+
+O estado operacional atualizado alimenta a fila, o XLSX de 15 colunas, o acompanhamento, os vouchers e a conferência. A unicidade por CPF e corrida usa o mesmo bloqueio da finalização. Ao trocar modalidade ou CPF, os documentos voltam à conferência conforme as exigências aplicáveis. Arquivos substituídos ou incompatíveis ficam no histórico, e uma retirada já confirmada permanece registrada.
+
+Para gerar a distribuição manual após o fechamento Git autorizado, execute `pnpm release:plugin` na `main` limpa e sincronizada. A pasta da versão em `.local-tools/releases/` recebe o ZIP do plugin, o SHA-256 e o manifesto de origem.
+
+Na HostGator, faça backup do banco, do plugin atual e do armazenamento privado. No WordPress de `/app`, envie o ZIP em **Plugins → Adicionar plugin → Enviar plugin** e confirme a substituição da versão atual. O destino é `/app/wp-content/plugins/re-almeida-kits/`. Em caso de reversão, reinstale o ZIP anterior e preserve o banco e o armazenamento privado. A versão anterior exibe os dados originais do pedido e o histórico de correções fica armazenado para a reinstalação da versão atual.
+
 ## Exportação de retiradas — 18/12/2026
 
 Plugin **1.14.1 / esquema 6**. A aba **Retiradas** segue as 15 colunas do modelo aprovado, com uma linha por participante e corrida, somente para solicitações com pagamento confirmado. A exportação respeita os filtros e as permissões do painel, ordena por corrida e nome e preserva os zeros iniciais. Os horários seguem o fuso configurado no WordPress.
