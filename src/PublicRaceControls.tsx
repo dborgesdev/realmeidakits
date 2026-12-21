@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import Header from "./components/home/Header";
 import Footer from "./components/home/Footer";
@@ -16,6 +16,7 @@ const summary = document.getElementById("public-selection");
 const filterForm = document.querySelector<HTMLFormElement>(
   "#public-race-filter",
 );
+filterForm?.querySelector('button[name="modalidade"][value=""]')?.remove();
 const filters = Array.from(
   filterForm?.querySelectorAll<HTMLButtonElement>("button[name=modalidade]") ??
     [],
@@ -31,19 +32,19 @@ if (document.getElementById("public-races")) {
 
 export default function PublicRaceControls() {
   const { status, findRace } = useCatalog();
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!filterForm) return;
     const form = filterForm;
     function refresh() {
       const mode = new URL(location.href).searchParams.get("modalidade");
-      const selected = mode === "oficial" || mode === "appai" ? mode : "";
+      const selected = mode === "appai" ? "appai" : "oficial";
       for (const button of filters)
         button.setAttribute("aria-pressed", String(button.value === selected));
       let visible = 0;
       for (const card of cards) {
-        card.hidden =
-          !!selected &&
-          !card.dataset.raceModalities?.split(" ").includes(selected);
+        card.hidden = !card.dataset.raceModalities
+          ?.split(" ")
+          .includes(selected);
         if (!card.hidden) visible++;
       }
       if (empty) empty.hidden = visible > 0;
@@ -54,8 +55,7 @@ export default function PublicRaceControls() {
         return;
       event.preventDefault();
       const url = new URL(location.href);
-      if (button.value) url.searchParams.set("modalidade", button.value);
-      else url.searchParams.delete("modalidade");
+      url.searchParams.set("modalidade", button.value);
       if (url.href !== location.href) history.pushState(history.state, "", url);
       refresh();
     }
