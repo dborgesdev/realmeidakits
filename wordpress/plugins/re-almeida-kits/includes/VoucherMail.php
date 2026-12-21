@@ -27,7 +27,7 @@ final class VoucherMail {
             $voucher = VoucherRepository::get($request, $line); $order = RequestQueue::order($row);
             if (!$voucher || $voucher->state !== 'released' || !$order) return Identity::error('Apenas vouchers liberados podem ser reenviados.', 409);
             $snapshot = json_decode($row->snapshot, true);
-            $id = NotificationQueue::enqueue('manual-voucher:' . $voucher->id . ':' . $operation, $request, $order->get_billing_email(), 'Seu voucher de retirada — Re Almeida Kits', self::message($voucher, $snapshot['lines'][$line], $order), ['voucherLine' => $line]);
+            $id = NotificationQueue::enqueue('manual-voucher:' . $voucher->id . ':' . $operation, $request, $order->get_billing_email(), 'Seu voucher de retirada — Re Almeida Kits', self::message($voucher, RequestOperations::line($row, $snapshot, $line), $order), ['voucherLine' => $line]);
             if (!$id) return Identity::error('Não foi possível registrar o reenvio.', 503);
             return $id;
         });
@@ -90,7 +90,7 @@ final class VoucherMail {
         if (!in_array($voucher->state, ['released', 'used'], true)) return;
         $order = RequestQueue::order($row);
         $snapshot = json_decode($row->snapshot, true) ?: [];
-        $line = $snapshot['lines'][$voucher->line_index] ?? null;
+        $line = RequestOperations::line($row, $snapshot, (int) $voucher->line_index) ?? null;
         if (!$order || !$line) return;
         $claimed = $wpdb->query($wpdb->prepare("UPDATE $table SET mail_state='sending',mail_attempts=mail_attempts+1,mail_at=%s WHERE id=%d AND mail_state='pending' AND mail_attempts<5", gmdate('Y-m-d H:i:s'), $id));
         if ($claimed !== 1) return;

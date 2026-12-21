@@ -17,12 +17,18 @@ final class RequestQueue {
             if ((int) ($person['directoryId'] ?? 0) !== (int) $line['participantId']) continue;
             foreach ($person['items'] as $item) {
                 if ((string) $item['raceId'] === (string) $line['raceId']) {
-                    $item['documents'] = array_replace($item['documents'] ?? [], $line['replacementDocuments'] ?? []);
-                    return [$person['person'] ?? [], $item];
+                    $item = array_replace($item, $line['itemEdit'] ?? []);
+                    $item['documents'] = array_filter(array_replace($item['documents'] ?? [], $line['replacementDocuments'] ?? []));
+                    return [array_replace($person['person'] ?? [], $line['personEdit'] ?? []), $item];
                 }
             }
         }
-        return [[], []];
+        return [$line['personEdit'] ?? [], $line['itemEdit'] ?? []];
+    }
+
+    public static function registration(array $line, array $item): string {
+        $field = $line['modality'] === 'appai' ? 'membership' : 'registration';
+        return trim((string) ($item[$field] ?? $line[$field] ?? ''));
     }
 
     public static function documents(array $item, array $line = []): array {
@@ -105,9 +111,9 @@ final class RequestQueue {
                     if ($voucher && $voucher->state === 'used') $line['pickupStatus'] = 'collected';
                     [$person, $item] = self::item($snapshot, $line);
                     $holder = $snapshot['responsible']['name'] ?? '';
-                    $registration = $item['registration'] ?? $line['registration'] ?? '';
+                    $registration = self::registration($line, $item);
                     $entry = ['row' => $row, 'index' => $index, 'line' => $line, 'holder' => $holder, 'item' => $item, 'person' => $person,
-                        'cpf' => $person['cpf'] ?? '', 'registration' => $registration, 'version' => $operations['version'], 'order' => $order, 'voucher' => $voucher];
+                        'cpf' => $person['cpf'] ?? $line['cpf'] ?? '', 'registration' => $registration, 'version' => $operations['version'], 'order' => $order, 'voucher' => $voucher];
                     if (self::matches($entry, $filters)) yield $entry;
                 }
             }

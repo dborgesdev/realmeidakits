@@ -26,7 +26,7 @@ final class OrderDocuments {
                 'reason' => $review['reason'] ?? '',
                 'canReplace' => $editable && self::mayReplace($line, $status)];
         }
-        unset($line['reviews'], $line['replacementDocuments'], $line['documentRequirements'], $line['cpf']);
+        unset($line['reviews'], $line['replacementDocuments'], $line['documentRequirements'], $line['cpf'], $line['personEdit'], $line['itemEdit']);
         if ($line['documentStatus'] === 'rejected') $line['documentStatus'] = 'pending_documents';
         return $line + ['documentLine' => $index, 'documents' => $documents];
     }

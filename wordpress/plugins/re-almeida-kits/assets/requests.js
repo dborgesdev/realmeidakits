@@ -23,7 +23,10 @@
     });
     const result = await response.json().catch(() => null);
     if (!response.ok || !result?.success) {
-      throw new Error(typeof result?.data === "string" ? result.data : "Operação indisponível. Confira sua sessão e recarregue.");
+      const error = new Error(typeof result?.data === "string" ? result.data :
+        result?.data?.message ?? "Operação indisponível. Confira sua sessão e recarregue.");
+      error.confirmDifference = result?.data?.confirmDifference;
+      throw error;
     }
     return result.data;
   }
@@ -41,9 +44,28 @@
     row.querySelector('[name="pickupStatus"]').value = result.pickupStatus;
   }
 
-  async function detail(row) {
-    const result = await request("detail", row);
+  async function detail(row, mode = "") {
+    const result = await request("detail", row, { mode });
     content.innerHTML = result.html;
+    const form = content.querySelector("[data-request-edit]");
+    if (form) {
+      form.dataset.version = result.version;
+      configureEdit(form);
+    }
+  }
+
+  function configureEdit(form) {
+    const mode = form.elements.modality.value;
+    for (const group of form.querySelectorAll("[data-modality]")) {
+      group.disabled = group.hidden = group.dataset.modality !== mode;
+    }
+    const size = form.querySelector("[data-shirt-size]");
+    if (size) {
+      const show = mode === "appai" && form.elements.appai_kit.value === "camiseta";
+      size.hidden = !show;
+      size.firstElementChild.required = show;
+      size.firstElementChild.disabled = !show;
+    }
   }
 
   async function run(work, report = feedback) {
@@ -87,10 +109,10 @@
         return "Alterações salvas.";
       });
     }
-    if (button.hasAttribute("data-detail")) {
+    if (button.matches("[data-detail], [data-view], [data-edit]")) {
       void run(async () => {
         activeRow = row;
-        await detail(row);
+        await detail(row, button.hasAttribute("data-edit") ? "edit" : button.hasAttribute("data-view") ? "view" : "");
         dialog.showModal();
         return "";
       });
@@ -116,8 +138,39 @@
     }
   });
 
+  dialog.addEventListener("change", (event) => {
+    const form = event.target.closest("[data-request-edit]");
+    if (!form) return;
+    configureEdit(form);
+    if (["modality", "appai_kit", "oficial_kitType"].includes(event.target.name)) {
+      const confirmation = form.elements.confirmDifference;
+      form.querySelector("[data-confirm-difference]").hidden = confirmation.disabled = true;
+      confirmation.checked = false;
+      form.querySelector("[data-edit-status]").textContent = "";
+    }
+  });
   dialog.addEventListener("submit", (event) => {
     if (event.target.matches('[data-rak-confirm]') && !window.confirm(event.target.dataset.rakConfirm)) { event.preventDefault(); return; }
+    if (event.target.matches("[data-request-edit]")) {
+      event.preventDefault();
+      const form = event.target;
+      const values = Object.fromEntries(new window.FormData(form));
+      void run(async () => {
+        try {
+          await request("edit", activeRow, { ...values, version: form.dataset.version });
+        } catch (error) {
+          if (error.confirmDifference) {
+            const confirmation = form.elements.confirmDifference;
+            form.querySelector("[data-confirm-difference]").hidden = confirmation.disabled = false;
+            confirmation.focus();
+          }
+          throw error;
+        }
+        window.location.reload();
+        return "Edição salva.";
+      }, form.querySelector("[data-edit-status]"));
+      return;
+    }
     if (!event.target.matches("[data-review]")) return;
     event.preventDefault();
     const values = Object.fromEntries(new window.FormData(event.target, event.submitter));

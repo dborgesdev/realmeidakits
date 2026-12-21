@@ -66,6 +66,8 @@ final class RaceRegistrations {
         }
         $clauses = implode(' OR ', array_fill(0, count($forms), 'snapshot LIKE %s'));
         $values = array_map(static fn($cpf) => '%' . $wpdb->esc_like('"' . $cpf . '"') . '%', $forms);
+        $edited = RequestOperations::editedRequests(array_map(static fn($cpf) => '"' . $cpf . '"', $cpfs));
+        if ($edited) $clauses .= ' OR id IN (' . implode(',', $edited) . ')';
         do {
             $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM $table WHERE id<%d AND ($clauses) ORDER BY id DESC LIMIT 100", $before, ...$values));
             foreach ($rows as $row) {
@@ -73,7 +75,9 @@ final class RaceRegistrations {
                 if ((int) $row->id === $exclude) continue;
                 $snapshot = json_decode($row->snapshot, true) ?: [];
                 $matches = [];
-                foreach ($snapshot['lines'] ?? [] as $index => $old) {
+                $state = RequestOperations::read($row);
+                foreach ($snapshot['lines'] ?? [] as $index => $original) {
+                    $old = array_replace($original, $state['lines'][$index] ?? []);
                     [$person] = RequestQueue::item($snapshot, $old);
                     $key = Identity::digits($old['cpf'] ?? $person['cpf'] ?? '') . ':' . $old['raceId'];
                     if (isset($pairs[$key])) $matches[$key] = [$old, $index];

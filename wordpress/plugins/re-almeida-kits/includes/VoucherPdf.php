@@ -28,7 +28,7 @@ final class VoucherPdf {
             $voucher = VoucherRepository::get((int) $row->id, $index);
             if (!$voucher || $voucher->state !== 'released') return Identity::error('Voucher indisponível para retirada.', 409);
             $snapshot = json_decode($row->snapshot, true);
-            return self::generate($voucher, $snapshot['lines'][$index]);
+            return self::generate($voucher, RequestOperations::line($row, $snapshot, $index));
         });
     }
 

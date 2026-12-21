@@ -27,7 +27,7 @@ final class KitOrders {
             if (!$row || (int) $row->order_id !== $id || (int) $row->owner_id !== get_current_user_id()) return;
             $snapshot = json_decode($row->snapshot, true) ?: [];
             echo '<section class="rak-order-next"><h2>Sua solicitação de retirada</h2><ul>';
-            foreach ($snapshot['lines'] ?? [] as $line) {
+            foreach (RequestOperations::lines($row, $snapshot) as $line) {
                 printf('<li><strong>%s</strong> · %s</li>', esc_html($line['race']), esc_html($line['participant']));
             }
             echo '</ul>';
@@ -338,7 +338,9 @@ final class KitOrders {
             if (is_wp_error($discount) || $expected === null) return $discount;
             if ($expected !== $discount['total']) return Identity::error('O total mudou. Confira os valores atualizados.', 409);
             if ($expected > 0 && !PaymentLifecycle::configured($method)) return Identity::error('Esta forma de pagamento está indisponível no momento.', 503);
-            if (RaceRegistrations::conflicts($quote['lines'], true, $id)) return Identity::error(RaceRegistrations::DUPLICATE, 409);
+            if (RaceRegistrations::conflicts(RequestFinance::registrationLines($row, $quote), true, $id)) {
+                return Identity::error(RaceRegistrations::DUPLICATE, 409);
+            }
             $items = array_values($order->get_items());
             if (count($items) !== count($quote['lines'])) return Identity::error('O pedido aguarda conferência.', 409);
             foreach ($items as $index => $item) {

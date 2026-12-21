@@ -17,6 +17,7 @@ final class RequestAdmin {
         });
         add_action('wp_ajax_rak_operations_save', [self::class, 'save']);
         add_action('wp_ajax_rak_operations_detail', [self::class, 'detail']);
+        add_action('wp_ajax_rak_operations_edit', [self::class, 'edit']);
         add_action('admin_post_rak_operations_export', [self::class, 'export']);
         add_action('admin_post_rak_request_document', [self::class, 'download']);
     }
@@ -123,7 +124,7 @@ final class RequestAdmin {
         foreach (['Anterior' => $page - 1, 'Próxima' => $page + 1] as $label => $target) {
             if ($target >= 1 && $target <= $pages) printf('<a class="button" href="%s">%s</a> ', esc_url(self::url($filters + ['paged' => $target, 'view' => $view])), esc_html($label));
         }
-        echo '</nav><dialog id="rak-detail" aria-label="Documentos e histórico"><button type="button" class="button" data-close>Fechar</button><div data-content></div></dialog></div>';
+        echo '</nav><dialog id="rak-detail" aria-label="Detalhes da solicitação"><button type="button" class="button" data-close>Fechar</button><div data-content></div></dialog></div>';
     }
 
     private static function row(array $entry, bool $exceptions): void {
@@ -132,9 +133,9 @@ final class RequestAdmin {
         $index = (int) $entry['index'];
         printf('<tr data-request="%d" data-line="%d" data-version="%d">', $id, $index, $entry['version']);
         if (!$exceptions) printf('<td><input type="checkbox" form="rak-export" name="selected[]" value="%d:%d" aria-label="%s"></td>', $id, $index, esc_attr('Selecionar ' . $line['participant']));
-        printf('<td><strong>%s</strong>%s</td><td>%s<small>%s</small></td><td>%s</td>', esc_html($line['participant']),
+        printf('<td><strong><button type="button" class="button-link" data-view>%s</button></strong>%s</td><td>%s<small>%s</small></td><td>%s</td>', esc_html($line['participant']),
             $entry['holder'] && $entry['holder'] !== $line['participant'] ? '<small>Titular: ' . esc_html($entry['holder']) . '</small>' : '',
-            esc_html($line['race']), esc_html($line['modality'] === 'appai' ? 'APPAI' : 'Kit Oficial'), esc_html($entry['registration'] ?: '—'));
+            esc_html($line['race']), esc_html($line['modality'] === 'appai' ? 'APPAI' : 'Kit Oficial'), esc_html($entry['registration'] !== '' ? $entry['registration'] : '—'));
         if ($exceptions) {
             printf('<td>%s</td><td>%s</td><td>%s</td>', esc_html($line['bib'] ?? '—'), esc_html(RequestOperations::DOCUMENTS[$line['documentStatus']]), esc_html(RequestOperations::PICKUP[$line['pickupStatus']]));
         } else {
@@ -148,10 +149,11 @@ final class RequestAdmin {
         $voucher = $entry['voucher'] ?? null;
         printf('<td>%s<small>%s</small>%s</td>', esc_html(Vouchers::STATES[$voucher->state ?? 'blocked']), esc_html($voucher->reason ?? 'Aguardando processamento.'),
             $voucher && $voucher->state === 'used' ? '<small>' . esc_html(($voucher->collected_at ? $voucher->collected_at . ' UTC' : 'Data não registrada') . ' · ' . PickupStaff::collectedBy($voucher)) . '</small>' : '');
-        printf('<td>%s<small><a href="%s">Pedido %s</a>%s</small></td><td><button type="button" class="button" data-detail>Documentos e histórico</button>',
+        printf('<td>%s<small><a href="%s">Pedido %s</a>%s</small></td><td><button type="button" class="button" data-view>Visualizar</button> <button type="button" class="button" data-detail>Documentos e histórico</button>',
             esc_html($entry['order']->get_date_paid()?->date_i18n('d/m/Y H:i') ?? '—'),
             esc_url($entry['order']->get_edit_order_url()), esc_html($entry['order']->get_order_number()),
             $exceptions ? ' · ' . esc_html(wc_get_order_status_name($entry['order']->get_status())) : '');
+        if (RequestEdit::allowed()) echo ' <button type="button" class="button" data-edit>Editar</button>';
         if (!$exceptions) echo ' <button type="button" class="button button-primary" data-save>Salvar</button>';
         printf('<p>Total do pedido: %s · Criado em %s</p>', wp_kses_post(wc_price($entry['order']->get_total())), esc_html($entry['order']->get_date_created()?->date_i18n('d/m/Y H:i') ?? '—'));
         if ($exceptions && RequestFinance::payable($entry['row'], $entry['order'])) printf('<p><a href="%s">Retomar pagamento</a></p>', esc_url($entry['order']->get_checkout_payment_url()));
@@ -188,17 +190,53 @@ final class RequestAdmin {
         wp_send_json_success(['version' => $state['version'], 'documentStatus' => $line['documentStatus'], 'pickupStatus' => $line['pickupStatus']]);
     }
 
+    public static function edit(): void {
+        self::authorize();
+        check_ajax_referer(self::NONCE);
+        if (!RequestEdit::allowed()) wp_send_json_error('Edição restrita à administração.', 403);
+        [$row, $index, $snapshot] = self::lookup($_POST);
+        $input = [];
+        foreach ($_POST as $key => $value) {
+            if (is_string($value)) $input[$key] = self::text($_POST, $key);
+        }
+        $result = RequestEdit::save($row, $index, (int) ($_POST['version'] ?? -1), $input);
+        if (is_wp_error($result)) {
+            wp_send_json_error(['message' => $result->get_error_message(),
+                'confirmDifference' => $result->get_error_code() === 'rak_edit_difference'], $result->get_error_data()['status']);
+        }
+        wp_send_json_success();
+    }
+
     public static function detail(): void {
         self::authorize();
         check_ajax_referer(self::NONCE);
         [$row, $index, $snapshot] = self::lookup($_POST);
         $state = RequestOperations::read($row);
         $line = array_replace($snapshot['lines'][$index], $state['lines'][$index] ?? []);
-        [, $item] = RequestQueue::item($snapshot, $line);
         $order = RequestQueue::order($row);
-        $paid = $order && !$order->has_status(['cancelled', 'refunded', 'failed']) && (float) $order->get_total_refunded() === 0.0;
+        if (!$order || (int) $order->get_customer_id() !== (int) $row->owner_id) wp_send_json_error('Pedido vinculado indisponível.', 404);
+        $mode = self::text($_POST, 'mode');
+        if ($mode === 'edit') {
+            if (!RequestEdit::allowed()) wp_send_json_error('Edição restrita à administração.', 403);
+            ob_start();
+            RequestView::edit($snapshot, $line);
+            wp_send_json_success(['html' => ob_get_clean(), 'version' => $state['version']]);
+        }
+        $paid = !$order->has_status(['cancelled', 'refunded', 'failed']) && (float) $order->get_total_refunded() === 0.0;
         ob_start();
-        printf('<h2>%s</h2><p>%s</p><h3>Documentos</h3>', esc_html($line['participant']), esc_html($line['race']));
+        if ($mode === 'view') {
+            RequestView::order($row, $snapshot, RequestOperations::lines($row, $snapshot), $order,
+                static fn($other) => self::renderDocuments($row, $snapshot, $other, false));
+        } else {
+            printf('<h2>%s</h2><p>%s</p><h3>Documentos</h3>', esc_html($line['participant']), esc_html($line['race']));
+            self::renderDocuments($row, $snapshot, $line, $paid);
+        }
+        self::history($row, $index, $state, $order, $mode === 'view');
+        wp_send_json_success(['html' => ob_get_clean(), 'version' => $state['version']]);
+    }
+
+    private static function renderDocuments(object $row, array $snapshot, array $line, bool $paid): void {
+        [, $item] = RequestQueue::item($snapshot, $line);
         $requirements = RequestQueue::documents($item, $line);
         foreach ($requirements + array_fill_keys(array_keys($item['documents'] ?? []), []) as $id => $requirement) {
             $token = $item['documents'][$id] ?? '';
@@ -219,6 +257,9 @@ final class RequestAdmin {
             echo '</section>';
         }
         if (!$requirements && empty($item['documents'])) echo '<p>Sem exigências ou anexos registrados.</p>';
+    }
+
+    private static function history(object $row, int $index, array $state, $order, bool $full): void {
         echo '<h3>Histórico</h3>';
         Vouchers::sync($row);
         $voucher = VoucherRepository::get((int) $row->id, $index);
@@ -248,8 +289,18 @@ final class RequestAdmin {
             foreach ($wpdb->get_results($wpdb->prepare("SELECT actor,recipient,subject,status,attempts,updated_at,result FROM $mailTable WHERE request_id=%d ORDER BY id DESC LIMIT 30", $row->id)) as $mail) printf('<p>Notificação: %s · %s · %s · %d tentativa(s) · %s UTC · operador %d · %s</p>', esc_html($mail->subject), esc_html($mail->recipient), esc_html($mail->status), $mail->attempts, esc_html($mail->updated_at), $mail->actor, esc_html($mail->result));
         }
         foreach (array_reverse($state['audit']) as $change) {
-            if ((int) $change['line'] !== $index) continue;
             $after = $change['after'];
+            if (($change['type'] ?? '') === 'request_edit' && ($full || (int) $change['line'] === $index)) {
+                $before = $change['before'];
+                printf('<p>%s UTC · %s · Edição de %s · %s → %s%s</p>', esc_html($change['at']), esc_html(PickupStaff::name($change)),
+                    esc_html($after['participant']), esc_html(RequestEdit::MODES[$before['modality']] ?? ''),
+                    esc_html(RequestEdit::MODES[$after['modality']] ?? ''), $change['reason'] ? ' · ' . esc_html($change['reason']) : '');
+                foreach ($before['references'] ?? [] as $token) {
+                    printf('<p><a href="%s">Baixar documento anterior</a></p>', esc_url(self::documentUrl((int) $row->id, $token)));
+                }
+                continue;
+            }
+            if ((int) $change['line'] !== $index) continue;
             $reasons = array_filter(array_column($after['reviews'] ?? [], 'reason'));
             printf('<p>%s UTC · %s · %s</p>', esc_html($change['at']), esc_html(PickupStaff::name($change)),
                 esc_html(implode(' · ', array_filter([$after['bib'] ?? '', RequestOperations::DOCUMENTS[$after['documentStatus'] ?? ''] ?? '', RequestOperations::PICKUP[$after['pickupStatus'] ?? ''] ?? '', ...$reasons]))));
@@ -259,7 +310,6 @@ final class RequestAdmin {
                 if ($previous) printf('<p><a href="%s">Baixar versão anterior</a></p>', esc_url(self::documentUrl((int) $row->id, $previous)));
             }
         }
-        wp_send_json_success(['html' => ob_get_clean(), 'version' => $state['version']]);
     }
 
     public static function export(): void {
@@ -302,7 +352,7 @@ final class RequestAdmin {
         }
         if ($row && !$referenced) {
             foreach (RequestOperations::read($row)['audit'] as $change) {
-                if (($change['before']['reference'] ?? null) === $token) $referenced = true;
+                if (($change['before']['reference'] ?? null) === $token || in_array($token, $change['before']['references'] ?? [], true)) $referenced = true;
             }
         }
         $file = $referenced ? PersonalDocuments::openForRequest((int) $row->owner_id, $token, true) : null;

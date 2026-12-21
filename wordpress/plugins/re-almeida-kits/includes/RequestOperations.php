@@ -23,6 +23,22 @@ final class RequestOperations {
         }, $snapshot['lines'] ?? [], array_keys($snapshot['lines'] ?? []));
     }
 
+    public static function line(object $row, array $snapshot, int $index): ?array {
+        if (!isset($snapshot['lines'][$index])) return null;
+        return array_replace($snapshot['lines'][$index], self::read($row)['lines'][$index] ?? []);
+    }
+
+    public static function editedRequests(array $terms): array {
+        if (!$terms) return [];
+        global $wpdb;
+        $prefix = '_rak_request_ops_';
+        $clauses = implode(' OR ', array_fill(0, count($terms), 'meta_value LIKE %s'));
+        $values = array_map(static fn($term) => '%' . $wpdb->esc_like($term) . '%', $terms);
+        $keys = $wpdb->get_col($wpdb->prepare("SELECT DISTINCT meta_key FROM $wpdb->usermeta WHERE meta_key LIKE %s AND ($clauses)",
+            $wpdb->esc_like($prefix) . '%', ...$values));
+        return array_values(array_filter(array_map(static fn($key) => (int) substr($key, strlen($prefix)), $keys)));
+    }
+
     public static function update(object $row, int $index, int $version, array $patch) {
         return Accounts::locked('request_ops_' . $row->id, static function () use ($row, $index, $version, $patch) {
             $snapshot = json_decode($row->snapshot, true);
@@ -62,7 +78,7 @@ final class RequestOperations {
                 $patch['documentStatus'] = in_array('rejected', array_column($patch['reviews'], 'status'), true)
                     ? 'rejected' : 'pending_review';
                 if ($patch['documentStatus'] !== 'rejected') {
-                    $required = array_keys(array_filter(RequestQueue::documents($item, $line), static fn($requirement) => $requirement['required']));
+                    $required = array_keys(array_filter(RequestQueue::documents($item, $previous), static fn($requirement) => $requirement['required']));
                     $pending = array_diff(array_unique(array_merge($required, array_keys($item['documents']))),
                         array_keys(array_filter($patch['reviews'], static fn($decision) => $decision['status'] === 'approved')));
                     if (!$pending) $patch['documentStatus'] = 'approved';
@@ -73,7 +89,7 @@ final class RequestOperations {
                 return Identity::error('Registre a rejeição no documento e informe a justificativa.');
             }
             if ($patch['documentStatus'] === 'approved') {
-                $requirements = RequestQueue::documents($item, $line);
+                $requirements = RequestQueue::documents($item, $previous);
                 if (!$item || !get_post((int) $line['raceId'])) return Identity::error('A configuração documental não está disponível.');
                 foreach ($requirements as $id => $requirement) {
                     if (!$requirement['required']) continue;
