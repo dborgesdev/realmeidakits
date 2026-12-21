@@ -39,6 +39,8 @@ $finalStatus = git status --porcelain
 if ($LASTEXITCODE -ne 0 -or $finalStatus) { throw 'A árvore mudou durante o empacotamento.' }
 $finalCommit = git rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $finalCommit -ne $commit) { throw 'O commit mudou durante o empacotamento.' }
+$checksum = ((Get-Content -Raw -LiteralPath "$zip.sha256") -split '\s+')[0]
+if ($checksum -notmatch '^[0-9a-f]{64}$') { throw 'O checksum do pacote é inválido.' }
 $manifest = [ordered]@{
     project = 'Re Almeida Kits'
     version = $version
@@ -48,7 +50,7 @@ $manifest = [ordered]@{
     clean = $true
     artifacts = @([ordered]@{
         name = 're-almeida-kits.zip'
-        sha256 = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+        sha256 = $checksum
         destination = '/app/wp-content/plugins/re-almeida-kits/'
     })
 } | ConvertTo-Json -Depth 4
