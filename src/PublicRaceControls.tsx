@@ -1,4 +1,4 @@
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Header from "./components/home/Header";
 import Footer from "./components/home/Footer";
@@ -6,6 +6,7 @@ import RaceSelectionButton from "./components/RaceSelectionButton";
 import SelectionSummary from "./components/selection/SelectionSummary";
 import CatalogStatus from "./components/CatalogStatus";
 import { useCatalog } from "./state/CatalogContext";
+import type { Modality } from "./types/domain";
 
 const targets = Array.from(
   document.querySelectorAll<HTMLElement>("[data-race-selection]"),
@@ -24,20 +25,35 @@ const filters = Array.from(
 const cards = Array.from(
   document.querySelectorAll<HTMLElement>("[data-race-modalities]"),
 );
+const detailLinks = Array.from(
+  document.querySelectorAll<HTMLAnchorElement>(
+    "[data-race-modalities] .event-card-link",
+  ),
+);
 const empty = document.getElementById("public-race-empty");
 if (document.getElementById("public-races")) {
   header?.replaceChildren();
   footer?.replaceChildren();
 }
 
+function activeModality(): Modality | undefined {
+  const mode = new URL(location.href).searchParams.get("modalidade");
+  return mode === "appai"
+    ? "appai"
+    : filterForm || mode === "oficial"
+      ? "oficial"
+      : undefined;
+}
+
 export default function PublicRaceControls() {
   const { status, findRace } = useCatalog();
+  const [modality, setModality] = useState(activeModality);
   useLayoutEffect(() => {
     if (!filterForm) return;
     const form = filterForm;
     function refresh() {
-      const mode = new URL(location.href).searchParams.get("modalidade");
-      const selected = mode === "appai" ? "appai" : "oficial";
+      const selected = activeModality() ?? "oficial";
+      setModality(selected);
       for (const button of filters)
         button.setAttribute("aria-pressed", String(button.value === selected));
       let visible = 0;
@@ -46,6 +62,11 @@ export default function PublicRaceControls() {
           ?.split(" ")
           .includes(selected);
         if (!card.hidden) visible++;
+      }
+      for (const link of detailLinks) {
+        const url = new URL(link.href);
+        url.searchParams.set("modalidade", selected);
+        link.href = url.href;
       }
       if (empty) empty.hidden = visible > 0;
     }
@@ -84,7 +105,18 @@ export default function PublicRaceControls() {
         const race = findRace(target.dataset.raceSelection || "");
         return (
           race &&
-          createPortal(<RaceSelectionButton event={race} />, target, race.id)
+          createPortal(
+            <RaceSelectionButton
+              event={race}
+              modality={
+                race.modalities.some((mode) => mode.id === modality)
+                  ? modality
+                  : undefined
+              }
+            />,
+            target,
+            race.id,
+          )
         );
       })}
     </>

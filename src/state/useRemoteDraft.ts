@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { Draft, Race } from "../types/domain";
 import { useAccount } from "./AccountContext";
-import { AccountError, clearContinuation } from "../data/accountClient";
-import { clearStoredDraft } from "./draftStorage";
+import {
+  AccountError,
+  clearContinuation,
+  rememberedContinuation,
+} from "../data/accountClient";
+import { clearStoredDraft, readDraft } from "./draftStorage";
 import { raceOptions } from "./catalogRules";
 import { initialDraft } from "./draft";
 
@@ -22,6 +26,7 @@ function payload(
 ): Payload {
   return {
     selectedRaceIds: draft.selectedRaceIds,
+    raceModalities: draft.raceModalities,
     participants: draft.participants,
     acceptedConditions: draft.acceptedConditions,
     preferredModality: draft.preferredModality,
@@ -41,6 +46,15 @@ function reconcile(
     ...draft,
     stage: draft.stage === "pagamento" ? "revisao" : draft.stage,
     selectedRaceIds: draft.selectedRaceIds.filter((id) => catalog.has(id)),
+    raceModalities: Object.fromEntries(
+      draft.selectedRaceIds.flatMap((id) => {
+        const mode = draft.raceModalities?.[id];
+        return mode &&
+          catalog.get(id)?.modalities.some((entry) => entry.id === mode)
+          ? [[id, mode]]
+          : [];
+      }),
+    ),
     participants: draft.participants.map((person) => ({
       ...person,
       person: {
@@ -93,6 +107,9 @@ export function useRemoteDraft(
     useAccount();
   const owner = profile?.id ?? null;
   const discarded = useRef(false);
+  const resumedFromAccount = useRef(
+    rememberedContinuation()?.startsWith("/solicitacao/"),
+  );
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failure, setFailure] = useState<{
     owner: number;
@@ -154,8 +171,33 @@ export function useRemoteDraft(
           if (!active) return;
         }
         if (remote.draft) {
+          const saved = remote.draft;
+          const guest = resumedFromAccount.current
+            ? readDraft(null)
+            : undefined;
+          const added =
+            guest?.selectedRaceIds.filter(
+              (id) => !saved.selectedRaceIds.includes(id),
+            ) ?? [];
+          const raceModalities = { ...saved.raceModalities };
+          const assignedRaces = new Set(
+            saved.participants.flatMap((person) =>
+              person.items.map((item) => item.raceId),
+            ),
+          );
+          for (const id of guest?.selectedRaceIds ?? []) {
+            if (!raceModalities[id] && !assignedRaces.has(id))
+              raceModalities[id] = guest?.raceModalities?.[id];
+          }
           const next = reconcile(
-            remote.draft,
+            {
+              ...saved,
+              selectedRaceIds: [...saved.selectedRaceIds, ...added].slice(
+                0,
+                100,
+              ),
+              raceModalities,
+            },
             races,
             new Map(
               participants.map((entry) => [entry.id, entry.person.birthDate]),
@@ -177,6 +219,7 @@ export function useRemoteDraft(
             saved: null,
           });
         }
+        resumedFromAccount.current = false;
       })
       .catch((cause: unknown) => {
         if (active)

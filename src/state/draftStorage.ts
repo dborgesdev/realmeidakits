@@ -30,6 +30,12 @@ export function readDraft(owner: number | null): Draft {
     }
     if (value.modality === "appai" || value.modality === "oficial")
       draft.preferredModality = value.modality;
+    draft.raceModalities = Object.fromEntries(
+      draft.selectedRaceIds.flatMap((id) => {
+        const mode = value.raceModalities?.[id];
+        return mode === "appai" || mode === "oficial" ? [[id, mode]] : [];
+      }),
+    );
     if (
       Number.isInteger(value.count) &&
       value.count >= 1 &&
@@ -55,6 +61,7 @@ export function writeDraft(draft: Draft, owner: number | null) {
         owner,
         until: Date.now() + lifetime,
         ids: draft.selectedRaceIds,
+        raceModalities: draft.raceModalities,
         modality: draft.preferredModality,
         count: draft.participants.length,
         prepared: draft.prepared,

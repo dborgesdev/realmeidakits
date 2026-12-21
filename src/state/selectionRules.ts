@@ -50,11 +50,18 @@ export function makeSelection(race: Race, preferred?: Modality): RaceSelection {
     documents: {},
   };
 }
-export function toggleSelection(draft: Draft, race: Race): Draft {
+export function toggleSelection(
+  draft: Draft,
+  race: Race,
+  modality?: Modality,
+): Draft {
   if (draft.order) return draft;
-  if (draft.selectedRaceIds.includes(race.id))
+  if (draft.selectedRaceIds.includes(race.id)) {
+    const raceModalities = { ...draft.raceModalities };
+    delete raceModalities[race.id];
     return {
       ...draft,
+      raceModalities,
       acceptedConditions: Object.fromEntries(
         Object.entries(draft.acceptedConditions).filter(
           ([id]) => id !== race.id,
@@ -66,9 +73,22 @@ export function toggleSelection(draft: Draft, race: Race): Draft {
         items: p.items.filter((i) => i.raceId !== race.id),
       })),
     };
-  return isAvailable(race)
-    ? { ...draft, selectedRaceIds: [...draft.selectedRaceIds, race.id] }
-    : draft;
+  }
+  if (
+    !isAvailable(race) ||
+    (modality && !race.modalities.some((mode) => mode.id === modality))
+  )
+    return draft;
+  const selected =
+    modality ??
+    (race.modalities.length === 1 ? race.modalities[0].id : undefined);
+  return {
+    ...draft,
+    selectedRaceIds: [...draft.selectedRaceIds, race.id],
+    raceModalities: selected
+      ? { ...draft.raceModalities, [race.id]: selected }
+      : draft.raceModalities,
+  };
 }
 export function changeSelection(
   item: RaceSelection,
@@ -92,11 +112,17 @@ export function changeSelection(
   return { ...item, ...patch };
 }
 
-export function selectForNewOrder(draft: Draft, race: Race): Draft {
+export function selectForNewOrder(
+  draft: Draft,
+  race: Race,
+  modality?: Modality,
+): Draft {
   if (draft.order) {
-    return isAvailable(race) ? toggleSelection(initialDraft(), race) : draft;
+    const fresh = initialDraft();
+    const next = toggleSelection(fresh, race, modality);
+    return next === fresh ? draft : next;
   }
-  return toggleSelection(draft, race);
+  return toggleSelection(draft, race, modality);
 }
 
 // Entry shortcuts affect future assignments only. A completed order starts clean.
