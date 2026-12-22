@@ -16,6 +16,8 @@
 #rak-detail::backdrop { background: rgb(0 0 0 / 50%); }
 .rak-doc { border-top: 1px solid #dcdcde; padding: 8px 0 14px; }
 .rak-doc h4 { margin: 8px 0; }
+.rak-doc h5 { font-size: 1em; margin: 8px 0; }
+#rak-detail [role="status"]:empty { margin: 0; }
 .rak-order-values { display: grid; grid-template-columns: minmax(7rem, 1fr) 2fr; gap: 4px 12px; }
 .rak-order-values dt { font-weight: 600; }
 .rak-order-values dd { margin: 0; overflow-wrap: anywhere; }

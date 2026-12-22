@@ -4,7 +4,9 @@
   const feedback = panel.querySelector("#rak-feedback");
   const dialog = panel.querySelector("#rak-detail");
   const content = dialog.querySelector("[data-content]");
+  const detailStatus = dialog.querySelector("[data-detail-status]");
   let activeRow;
+  let detailVersion;
   let busy = false;
 
   async function request(action, row, values = {}) {
@@ -40,18 +42,39 @@
   async function save(row, values) {
     const result = await request("save", row, values);
     updateVersion(row, result.version);
-    row.querySelector('[name="documentStatus"]').value = result.documentStatus;
-    row.querySelector('[name="pickupStatus"]').value = result.pickupStatus;
+    const current = [...panel.querySelectorAll("tr[data-request]")].find((candidate) =>
+      candidate.dataset.request === row.dataset.request && candidate.dataset.line === (values.line ?? row.dataset.line));
+    const documentStatus = current?.querySelector('[name="documentStatus"]');
+    const pickupStatus = current?.querySelector('[name="pickupStatus"]');
+    if (documentStatus) documentStatus.value = result.documentStatus;
+    if (pickupStatus) pickupStatus.value = result.pickupStatus;
+    return result.version;
   }
 
   async function detail(row, mode = "") {
     const result = await request("detail", row, { mode });
+    detailVersion = result.version;
     content.innerHTML = result.html;
     const form = content.querySelector("[data-request-edit]");
     if (form) {
       form.dataset.version = result.version;
       configureEdit(form);
     }
+  }
+
+  async function openDetail(row, mode, confirmation = "") {
+    activeRow = row;
+    await detail(row, mode);
+    detailStatus.textContent = confirmation;
+    dialog.scrollTop = 0;
+    dialog.showModal();
+    return "";
+  }
+
+  const { rakEditedRequest, ...state } = window.history.state ?? {};
+  if (rakEditedRequest) {
+    window.history.replaceState(state, "");
+    void run(() => openDetail({ dataset: rakEditedRequest }, "view", "Edição salva."));
   }
 
   function configureEdit(form) {
@@ -109,13 +132,8 @@
         return "Alterações salvas.";
       });
     }
-    if (button.matches("[data-detail], [data-view], [data-edit]")) {
-      void run(async () => {
-        activeRow = row;
-        await detail(row, button.hasAttribute("data-edit") ? "edit" : button.hasAttribute("data-view") ? "view" : "");
-        dialog.showModal();
-        return "";
-      });
+    if (button.matches("[data-view], [data-edit]")) {
+      void run(() => openDetail(row, button.hasAttribute("data-edit") ? "edit" : "view"));
     }
     if (button.dataset.batch) {
       const rows = selected();
@@ -166,6 +184,8 @@
           }
           throw error;
         }
+        const { request: requestId, line } = activeRow.dataset;
+        window.history.replaceState({ ...window.history.state, rakEditedRequest: { request: requestId, line } }, "");
         window.location.reload();
         return "Edição salva.";
       }, form.querySelector("[data-edit-status]"));
@@ -173,18 +193,25 @@
     }
     if (!event.target.matches("[data-review]")) return;
     event.preventDefault();
-    const values = Object.fromEntries(new window.FormData(event.target, event.submitter));
-    const status = document.createElement("p");
+    const form = event.target;
+    const values = Object.fromEntries(new window.FormData(form, event.submitter));
+    const status = form.querySelector('[role="status"]') ?? document.createElement("p");
     status.setAttribute("role", "status");
-    event.target.append(status);
+    form.append(status);
     void run(async () => {
-      await save(activeRow, { ...values, mode: "review" });
-      await detail(activeRow);
-      const confirmation = document.createElement("p");
-      confirmation.setAttribute("role", "status");
-      confirmation.textContent = "Análise registrada.";
-      content.prepend(confirmation);
-      return "";
+      detailVersion = await save(activeRow, { ...values, line: form.dataset.line, version: detailVersion, mode: "review" });
+      const scrollTop = dialog.scrollTop;
+      try {
+        await detail(activeRow, "view");
+      } catch {
+        return "Análise registrada. Reabra os detalhes para atualizar a tela.";
+      }
+      const updated = [...content.querySelectorAll("[data-review]")].find((candidate) =>
+        candidate.dataset.line === form.dataset.line && candidate.elements.document.value === values.document);
+      (updated ?? content).append(status);
+      dialog.scrollTop = scrollTop;
+      updated?.querySelector('[value="' + values.decision + '"]')?.focus({ preventScroll: true });
+      return "Análise registrada.";
     }, status);
   });
 })();

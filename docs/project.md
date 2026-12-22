@@ -1,5 +1,9 @@
 # Re Almeida Kits — projeto e histórico
 
+## Visualização consolidada na Central
+
+Plugin **1.14.4 / esquema 6**. **Visualizar** reúne o pedido completo, a conferência documental e o histórico. Cada participante e corrida tem seus próprios anexos, controles de aprovação e registros operacionais. A análise reutiliza o endpoint da Central, mantém os detalhes abertos e atualiza o estado e a confirmação no diálogo. Ao salvar uma edição administrativa, a listagem é atualizada e os detalhes do mesmo pedido são reabertos. A atualização manual usa somente o ZIP do plugin pelo procedimento abaixo.
+
 ## Gestão de solicitações
 
 Plugin **1.14.3 / esquema 6**. Na Central, **Inscrição** exibe o número de inscrição do Kit Oficial ou a matrícula do Kit APPAI, inclusive em pedidos antigos. Campos ausentes ficam vazios na planilha e aparecem com um travessão na tela. **Visualizar** e o nome do participante abrem as etapas e os dados registrados de todo o pedido.
