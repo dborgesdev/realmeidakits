@@ -71,10 +71,11 @@
     return "";
   }
 
-  const { rakEditedRequest, ...state } = window.history.state ?? {};
-  if (rakEditedRequest) {
-    window.history.replaceState(state, "");
-    void run(() => openDetail({ dataset: rakEditedRequest }, "view", "Edição salva."));
+  const reopenKey = "rak-edited-request:" + window.location.search;
+  const editedRequest = window.sessionStorage.getItem(reopenKey);
+  if (editedRequest) {
+    window.sessionStorage.removeItem(reopenKey);
+    void run(() => openDetail({ dataset: JSON.parse(editedRequest) }, "view", "Edição salva."));
   }
 
   function configureEdit(form) {
@@ -185,7 +186,7 @@
           throw error;
         }
         const { request: requestId, line } = activeRow.dataset;
-        window.history.replaceState({ ...window.history.state, rakEditedRequest: { request: requestId, line } }, "");
+        window.sessionStorage.setItem(reopenKey, JSON.stringify({ request: requestId, line }));
         window.location.reload();
         return "Edição salva.";
       }, form.querySelector("[data-edit-status]"));
