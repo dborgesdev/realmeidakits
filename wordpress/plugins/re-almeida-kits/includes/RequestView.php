@@ -52,9 +52,10 @@ final class RequestView {
             echo '</section>';
         }
         echo '<h3>Documentos</h3>';
-        foreach ($lines as $line) {
-            printf('<h4>%s · %s</h4>', esc_html($line['participant']), esc_html($line['race']));
-            $documents($line);
+        foreach ($lines as $index => $line) {
+            printf('<section><h4>%s · %s</h4>', esc_html($line['participant']), esc_html($line['race']));
+            $documents($index, $line);
+            echo '</section>';
         }
         echo '<h3>Condições aceitas</h3>';
         $races = array_column($lines, 'race', 'raceId');
