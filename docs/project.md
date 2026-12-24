@@ -6,6 +6,12 @@ Plugin **1.14.4 / esquema 6**. **Visualizar** reúne o pedido completo, a confer
 
 ## Gestão de solicitações
 
+**Plugin 1.14.5 / esquema 6.** A Central consulta os pedidos pelos IDs no HPOS, mantém uma linha por participante e corrida e exporta todos os registros filtrados, independentemente da página. A preferência de 50, 100 ou 200 registros é individual. O período usa a criação do pedido no fuso do WordPress. O início é inclusivo, o horário final é exclusivo e a data final sem horário inclui o dia inteiro.
+
+A exclusão de contas e o descarte de pedidos vinculados são bloqueados enquanto houver retiradas pendentes ou pagamento em processamento ou conciliação. A proteção registra o responsável quando disponível. As rotinas de privacidade mantêm os identificadores financeiros e operacionais necessários enquanto houver pendências. Alertas distinguem conta ausente, pedido na lixeira, pedido inexistente e titular divergente. Descartes regulares de pedidos não pagos podem seguir o fluxo nativo.
+
+A atualização 1.14.5 exige somente substituir o plugin no WordPress de `/app/`. Faça backup do banco, do plugin instalado e do armazenamento privado. Use **Plugins → Adicionar plugin → Enviar plugin**, envie `re-almeida-kits.zip` e confirme **Substituir o atual pelo enviado**. Confira a versão em **Plugins instalados** e abra **Re Almeida Kits → Solicitações**. Para reverter, reinstale o ZIP anterior no mesmo diretório, preservando o banco e o armazenamento privado.
+
 Plugin **1.14.3 / esquema 6**. Na Central, **Inscrição** exibe o número de inscrição do Kit Oficial ou a matrícula do Kit APPAI, inclusive em pedidos antigos. Campos ausentes ficam vazios na planilha e aparecem com um travessão na tela. **Visualizar** e o nome do participante abrem as etapas e os dados registrados de todo o pedido.
 
 **Editar** requer as permissões administrativas `manage_options` e `manage_rak_requests`. A correção vale para a linha selecionada, inclusive em pedidos pagos. As modalidades e as opções disponíveis vêm da corrida configurada. A troca exige justificativa e a diferença de valor ou a impossibilidade de calculá-la exige confirmação. O histórico operacional registra a correção. A compra original e as informações financeiras permanecem no WooCommerce.

@@ -1,16 +1,41 @@
 .rak-operations { max-width: 1600px; }
-.rak-metrics, .rak-controls { display: flex; flex-wrap: wrap; gap: 12px; margin-block: 16px; }
-.rak-metrics > div { flex: 1 1 135px; display: grid; gap: 6px; padding: 16px; background: #fff; border: 1px solid #c3c4c7; border-radius: 6px; }
+.rak-metrics, .rak-controls, .rak-shortcuts, .rak-action-bar, .rak-pagination,
+.rak-pagination form, .rak-pagination nav, .rak-row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.rak-metrics, .rak-shortcuts, .rak-filters, .rak-action-bar, .rak-export-history { margin-block: 14px; }
+.rak-metrics > div { flex: 1 1 125px; display: grid; gap: 4px; padding: 10px 12px; background: #fff; border: 1px solid #c3c4c7; border-radius: 4px; }
 .rak-metrics strong { font-size: 24px; line-height: 1.1; color: #1d2327; }
 .rak-controls { align-items: end; }
-.rak-controls label, .rak-table td label { display: grid; gap: 4px; }
+.rak-filters, .rak-action-bar, .rak-export-history { padding: 12px; background: #fff; border: 1px solid #c3c4c7; }
+.rak-filters h2 { margin: 0 0 10px; }
+.rak-filters fieldset, .rak-filters details { margin: 10px 0; }
+.rak-filters details > div { margin-top: 8px; }
+.rak-filters summary, .rak-export-history summary, .rak-table summary { cursor: pointer; }
+.rak-filters legend, .rak-action-bar legend { font-weight: 600; }
+.rak-controls label, .rak-table td label { display: grid; gap: 3px; }
+.rak-controls label:has([type="checkbox"]) { display: flex; align-items: center; }
+.rak-controls input[type="search"] { width: min(260px, 100%); }
+.rak-action-bar { align-items: end; column-gap: 20px; }
+.rak-action-bar [data-selection-count] { flex-basis: 100%; color: #50575e; }
+.rak-pagination { justify-content: space-between; align-items: center; margin-block: 10px; }
+.rak-pagination form, .rak-pagination nav { align-items: center; }
+.rak-pagination select { margin-left: 5px; }
 .rak-table { overflow-x: auto; }
-.rak-table table { min-width: 1000px; }
+.rak-table table { min-width: 960px; }
 .rak-table th { font-weight: 600; }
-.rak-table td { vertical-align: middle; padding-block: 12px; }
-.rak-table small { display: block; color: #50575e; margin-top: 4px; }
-.rak-bib { width: 85px; }
+.rak-table td { vertical-align: top; padding: 7px 6px; overflow-wrap: anywhere; }
+.rak-table small { display: block; color: #50575e; margin-top: 2px; }
+.rak-table details { margin-top: 4px; }
+.rak-table input:not([type="checkbox"]), .rak-table select { max-width: 100%; }
+.rak-table td label { color: #50575e; font-size: 11px; }
+.rak-table td:nth-last-child(5) select { width: 150px; }
+.rak-row-actions { gap: 4px; }
+.rak-row-actions .button { min-height: 26px; line-height: 24px; padding: 0 6px; }
+.rak-voucher { display: inline-block; padding: 1px 5px; border-radius: 3px; background: #f0f0f1; }
+.rak-voucher[data-state="released"], .rak-voucher[data-state="used"] { color: #005c3c; background: #edfaef; }
+.rak-voucher[data-state="invalidated"] { color: #8a2424; background: #fcf0f1; }
+.rak-bib { width: 64px; }
 .rak-empty { background: #fff; padding: 20px; border: 1px solid #c3c4c7; }
+#rak-feedback:empty { display: none; }
 #rak-feedback:not(:empty) { padding: 10px; border-left: 3px solid #2271b1; background: #fff; }
 #rak-detail { box-sizing: border-box; width: min(720px, 88vw); max-height: 78vh; overflow: auto; border: 1px solid #8c8f94; border-radius: 8px; padding: 20px; }
 #rak-detail::backdrop { background: rgb(0 0 0 / 50%); }

@@ -5,6 +5,8 @@ defined('ABSPATH') || exit;
 final class RequestAdmin {
     private const PAGE = 'rak-requests';
     private const NONCE = 'rak_operations';
+    private const PAGE_SIZES = [50, 100, 200];
+    private const PAGE_SIZE_META = 'rak_requests_per_page';
 
     public static function boot(): void {
         add_action('admin_menu', static function (): void {
@@ -45,86 +47,136 @@ final class RequestAdmin {
         echo '</select></label>';
     }
 
+    private static function pagination(array $args, int $page, int $pages, int $perPage, int $total, string $position): void {
+        printf('<div class="rak-pagination"><span>%s</span><form method="get">', esc_html($total
+            ? sprintf('%d–%d de %d registros', ($page - 1) * $perPage + 1, min($page * $perPage, $total), $total)
+            : '0 registros encontrados'));
+        foreach ($args + ['post_type' => 'corrida', 'page' => self::PAGE] as $key => $value) {
+            printf('<input type="hidden" name="%s" value="%s">', esc_attr($key), esc_attr($value));
+        }
+        wp_nonce_field(self::PAGE_SIZE_META, 'rak_page_size_nonce', false);
+        self::select('per_page', 'Registros por página', array_combine(self::PAGE_SIZES, self::PAGE_SIZES), (string) $perPage);
+        echo '<button class="button">Aplicar</button></form>';
+        printf('<nav aria-label="%s"><span>Página %d de %d</span>', esc_attr('Paginação ' . $position), $page, $pages);
+        foreach (['Anterior' => $page - 1, 'Próxima' => $page + 1] as $label => $target) {
+            if ($target >= 1 && $target <= $pages) {
+                printf('<a class="button" href="%s">%s</a>', esc_url(self::url($args + ['paged' => $target])), esc_html($label));
+            }
+        }
+        echo '</nav></div>';
+    }
+
     public static function render(): void {
         self::authorize();
         $filters = RequestQueue::filters($_GET);
         $exceptions = self::text($_GET, 'view') === 'exceptions';
         $awaiting = self::text($_GET, 'view') === 'awaiting';
         $view = $exceptions ? 'exceptions' : ($awaiting ? 'awaiting' : '');
-        $page = max(1, absint($_GET['paged'] ?? 1));
-        $perPage = 30;
-        $offset = ($page - 1) * $perPage;
-        $entries = $races = $requests = [];
-        $counts = ['Aguardando análise' => 0, 'Rejeitados' => 0, 'Retirada pendente' => 0, 'Retirados' => 0];
+        $args = array_filter($filters, static fn($value) => $value !== '') + ['view' => $view];
+        $user = get_current_user_id();
+        $perPage = (int) get_user_meta($user, self::PAGE_SIZE_META, true);
+        $page = max(1, absint(self::text($_GET, 'paged')));
+        $requested = (int) self::text($_GET, 'per_page');
+        if (in_array($requested, self::PAGE_SIZES, true) &&
+            wp_verify_nonce(self::text($_GET, 'rak_page_size_nonce'), self::PAGE_SIZE_META)) {
+            if ($perPage !== $requested) update_user_meta($user, self::PAGE_SIZE_META, $requested);
+            $perPage = $requested;
+            $page = 1;
+        }
+        if (!in_array($perPage, self::PAGE_SIZES, true)) $perPage = self::PAGE_SIZES[0];
+        $entries = $lastPage = $races = $requests = $orders = [];
+        $counts = ['Inscrições aguardando análise' => 0, 'Inscrições com documentos rejeitados' => 0,
+            'Inscrições com retirada pendente' => 0, 'Inscrições retiradas' => 0];
+        $period = RequestQueue::period($filters);
         $total = 0;
         $baseFilters = array_replace(RequestQueue::filters([]), array_intersect_key($filters, array_flip(['previous', 'finance_history', 'request'])));
         foreach (RequestQueue::entries($baseFilters, $exceptions, $awaiting) as $entry) {
             $line = $entry['line'];
             $races[$line['raceId']] = $line['race'] . (RequestQueue::past($line) ? ' (Anterior)' : ' (Atual/futura ou sem data)');
-            if ($filters['race'] !== '' && $filters['race'] !== (string) $line['raceId']) continue;
+            if (!RequestQueue::matches($entry, $filters, $period)) continue;
             $requests[$entry['row']->id] = true;
-            $counts['Aguardando análise'] += (int) ($line['documentStatus'] === 'pending_review');
-            $counts['Rejeitados'] += (int) ($line['documentStatus'] === 'rejected');
-            $counts['Retirada pendente'] += (int) ($line['pickupStatus'] !== 'collected');
-            $counts['Retirados'] += (int) ($line['pickupStatus'] === 'collected');
-            if (!RequestQueue::matches($entry, $filters)) continue;
-            if ($total >= $offset && count($entries) < $perPage) $entries[] = $entry;
+            $orders[$entry['order']->get_id()] = true;
+            $counts['Inscrições aguardando análise'] += (int) ($line['documentStatus'] === 'pending_review');
+            $counts['Inscrições com documentos rejeitados'] += (int) ($line['documentStatus'] === 'rejected');
+            $counts['Inscrições com retirada pendente'] += (int) ($line['pickupStatus'] !== 'collected');
+            $counts['Inscrições retiradas'] += (int) ($line['pickupStatus'] === 'collected');
+            $entryPage = intdiv($total, $perPage) + 1;
+            if ($entryPage === $page) $entries[] = $entry;
+            if ($entryPage < $page) {
+                if ($total % $perPage === 0) $lastPage = [];
+                $lastPage[] = $entry;
+            }
             $total++;
         }
+        $pages = max(1, (int) ceil($total / $perPage));
+        if ($page > $pages) {
+            $page = $pages;
+            $entries = $lastPage;
+        }
         asort($races);
-        printf('<div class="wrap rak-operations" data-ajax="%s" data-nonce="%s"><h1>Central de retirada de kits</h1>',
+        printf('<div class="wrap rak-operations" data-ajax="%s" data-nonce="%s"><h1>Central de Retirada de Kits</h1>',
             esc_url(admin_url('admin-ajax.php')), esc_attr(wp_create_nonce(self::NONCE)));
         printf('<nav class="nav-tab-wrapper" aria-label="Visões"><a class="nav-tab%s" href="%s">Pagamentos confirmados</a><a class="nav-tab%s" href="%s">Exceções financeiras</a></nav>',
             $exceptions || $awaiting ? '' : ' nav-tab-active', esc_url(self::url()), $exceptions ? ' nav-tab-active' : '', esc_url(self::url(['view' => 'exceptions'])));
-        printf('<p><a class="button" href="%s">Analisar documentos antes do pagamento</a> <a class="button" href="%s">Conferir vouchers e registrar retirada</a></p>', esc_url(self::url(['view' => 'awaiting'])), esc_url(admin_url('admin.php?page=rak-pickup')));
-        if (Coupons::allowed()) printf('<p><a class="button" href="%s">Cupons de desconto</a></p>', esc_url(Coupons::url()));
+        printf('<nav class="rak-shortcuts" aria-label="Acessos operacionais"><a class="button" href="%s">Analisar documentos antes do pagamento</a><a class="button" href="%s">Conferir vouchers e registrar retirada</a>', esc_url(self::url(['view' => 'awaiting'])), esc_url(admin_url('admin.php?page=rak-pickup')));
+        if (Coupons::allowed()) printf('<a class="button" href="%s">Cupons de desconto</a>', esc_url(Coupons::url()));
+        echo '</nav>';
         NotificationQueue::renderIssues();
-        PickupStaff::history();
         if (!$exceptions) {
             echo '<div class="rak-metrics">';
-            foreach ([$awaiting ? 'Solicitações aguardando pagamento' : 'Solicitações pagas' => count($requests)] + $counts as $label => $count) {
+            foreach (['Pedidos WooCommerce' => count($orders), 'Solicitações' => count($requests)] + $counts as $label => $count) {
                 printf('<div><strong>%d</strong><span>%s</span></div>', $count, esc_html($label));
             }
             echo '</div>';
         }
-        printf('<form method="get" class="rak-controls"><input type="hidden" name="post_type" value="corrida"><input type="hidden" name="page" value="%s"><input type="hidden" name="view" value="%s">',
+        printf('<form method="get" class="rak-filters"><input type="hidden" name="post_type" value="corrida"><input type="hidden" name="page" value="%s"><input type="hidden" name="view" value="%s">',
             esc_attr(self::PAGE), esc_attr($view));
+        echo '<h2>Filtros</h2><div class="rak-controls">';
         printf('<label>Nome, CPF, inscrição ou titular<input name="q" type="search" value="%s"></label>', esc_attr($filters['q']));
         self::select('race', 'Corrida', ['' => 'Todas'] + $races, $filters['race']);
         self::select('modality', 'Modalidade', ['' => 'Todas', 'oficial' => 'Kit Oficial', 'appai' => 'APPAI'], $filters['modality']);
+        echo '</div><fieldset><legend>Período de inscrição</legend><div class="rak-controls">';
+        foreach (['from' => 'inicial', 'until' => 'final'] as $side => $label) {
+            printf('<label>Data %s<input type="date" name="date_%s" value="%s"></label><label>Horário %s<input type="time" name="time_%s" value="%s"></label>',
+                $label, $side, esc_attr($filters['date_' . $side]), $label, $side, esc_attr($filters['time_' . $side]));
+        }
+        printf('</div><p class="description">Horário do WordPress (%s). Para incluir o último minuto, informe o horário seguinte. Sem horário final, inclui o dia inteiro.</p></fieldset>', esc_html(wp_timezone_string()));
+        if ($period === null) echo '<p role="alert">Confira as datas e os horários. Cada horário precisa de uma data e o fim deve ser posterior ao início.</p>';
+        $advanced = array_intersect_key($args, array_flip(['documents', 'pickup', 'voucher', 'previous', 'finance_history']));
+        printf('<details><summary>Filtros avançados%s</summary><div class="rak-controls">', $advanced ? ' (' . count($advanced) . ' ativos)' : '');
         self::select('documents', 'Documentos', ['' => 'Todos'] + RequestOperations::DOCUMENTS, $filters['documents']);
         self::select('pickup', 'Retirada', ['' => 'Todas'] + RequestOperations::PICKUP, $filters['pickup']);
         self::select('voucher', 'Voucher', ['' => 'Todos'] + Vouchers::STATES, $filters['voucher']);
         printf('<label><input type="checkbox" name="previous" value="1"%s> Mostrar corridas anteriores</label>', checked($filters['previous'], '1', false));
         if ($exceptions || $awaiting) printf('<label><input type="checkbox" name="finance_history" value="1"%s> Incluir tentativas fora do período de solicitações</label>', checked($filters['finance_history'], '1', false));
         if ($filters['request'] !== '') printf('<input type="hidden" name="request" value="%d">', absint($filters['request']));
-        echo '<button class="button">Filtrar</button></form>';
+        printf('</div></details><div class="rak-controls"><button class="button button-primary">Filtrar</button><a class="button" href="%s">Limpar filtros</a></div></form>',
+            esc_url(self::url(['view' => $view])));
         if (!$exceptions) {
-            printf('<form method="post" id="rak-export" action="%s" class="rak-controls"><input type="hidden" name="action" value="rak_operations_export">', esc_url(admin_url('admin-post.php')));
+            printf('<form method="post" id="rak-export" action="%s" class="rak-action-bar"><input type="hidden" name="action" value="rak_operations_export">', esc_url(admin_url('admin-post.php')));
             wp_nonce_field(self::NONCE, '_wpnonce', false);
             printf('<input type="hidden" name="view" value="%s">', esc_attr($view));
             foreach ($filters as $key => $value) printf('<input type="hidden" name="%s" value="%s">', esc_attr($key), esc_attr($value));
-            echo '<button class="button" name="format" value="all">Exportar filtros (.xlsx)</button><button class="button" name="format" value="selected">Exportar selecionados</button><button class="button" name="format" value="files">Baixar anexos selecionados (.zip)</button>';
-            echo '<button type="button" class="button" data-batch="approve">Aprovar selecionados</button>';
+            echo '<fieldset><legend>Exportação</legend><div class="rak-controls"><button class="button" name="format" value="all">Exportar filtros (.xlsx)</button><button class="button" name="format" value="selected" data-selection disabled>Exportar selecionados</button></div></fieldset>';
+            echo '<fieldset><legend>Operações em lote</legend><div class="rak-controls"><button class="button" name="format" value="files" data-selection disabled>Baixar anexos selecionados (.zip)</button>';
+            echo '<button type="button" class="button" data-batch="approve" data-selection disabled>Aprovar selecionados</button>';
             self::select('batchPickup', 'Preparação do kit em lote', array_diff_key(RequestOperations::PICKUP, ['collected' => true]), 'pending');
-            echo '<button type="button" class="button" data-batch="pickup">Aplicar preparação</button></form>';
+            echo '<button type="button" class="button" data-batch="pickup" data-selection disabled>Aplicar preparação</button></div></fieldset><span data-selection-count role="status">0 selecionados nesta página</span></form>';
         }
         echo '<p role="status" id="rak-feedback"></p>';
+        self::pagination($args, $page, $pages, $perPage, $total, 'superior');
         if (!$entries) echo '<p class="rak-empty">Nenhum participante encontrado nesta visão.</p>';
         else {
-            echo '<div class="rak-table"><table class="widefat striped"><thead><tr>';
+            echo '<div class="rak-table" role="region" aria-label="Tabela de solicitações" tabindex="0"><table class="widefat striped"><thead><tr>';
             if (!$exceptions) echo '<th><input type="checkbox" aria-label="Selecionar página" id="rak-select-all"></th>';
             foreach (['Participante e titular', 'Corrida e modalidade', 'Inscrição', 'Nº de peito', 'Documentos', 'Retirada', 'Voucher', 'Pagamento', 'Ações'] as $heading) printf('<th scope="col">%s</th>', esc_html($heading));
             echo '</tr></thead><tbody>';
             foreach ($entries as $entry) self::row($entry, $exceptions);
             echo '</tbody></table></div>';
         }
-        $pages = max(1, (int) ceil($total / $perPage));
-        printf('<p>%d participantes · Página %d de %d</p><nav aria-label="Paginação">', $total, $page, $pages);
-        foreach (['Anterior' => $page - 1, 'Próxima' => $page + 1] as $label => $target) {
-            if ($target >= 1 && $target <= $pages) printf('<a class="button" href="%s">%s</a> ', esc_url(self::url($filters + ['paged' => $target, 'view' => $view])), esc_html($label));
-        }
-        echo '</nav><dialog id="rak-detail" aria-label="Detalhes da solicitação"><button type="button" class="button" data-close>Fechar</button><p role="status" data-detail-status></p><div data-content></div></dialog></div>';
+        self::pagination($args, $page, $pages, $perPage, $total, 'inferior');
+        PickupStaff::history();
+        echo '<dialog id="rak-detail" aria-label="Detalhes da solicitação"><button type="button" class="button" data-close>Fechar</button><p role="status" data-detail-status></p><div data-content></div></dialog></div>';
     }
 
     private static function row(array $entry, bool $exceptions): void {
@@ -141,21 +193,23 @@ final class RequestAdmin {
         } else {
             printf('<td><input class="rak-bib" name="bib" aria-label="Número de peito" maxlength="32" value="%s"></td><td>', esc_attr($line['bib'] ?? ''));
             self::select('documentStatus', 'Situação documental', RequestOperations::DOCUMENTS, $line['documentStatus']);
-            printf('<label>Motivo da pendência (será enviado ao titular)<input name="documentReason" maxlength="500" value="%s"></label>', esc_attr($line['documentReason'] ?? ''));
+            printf('<details><summary>Motivo da pendência</summary><label>Motivo enviado ao titular<input name="documentReason" maxlength="500" value="%s"></label></details>', esc_attr($line['documentReason'] ?? ''));
             echo '</td><td>';
             self::select('pickupStatus', 'Situação de retirada', $line['pickupStatus'] === 'collected' ? ['collected' => 'Retirado'] : array_diff_key(RequestOperations::PICKUP, ['collected' => true]), $line['pickupStatus']);
             echo '</td>';
         }
         $voucher = $entry['voucher'] ?? null;
-        printf('<td>%s<small>%s</small>%s</td>', esc_html(Vouchers::STATES[$voucher->state ?? 'blocked']), esc_html($voucher->reason ?? 'Aguardando processamento.'),
+        printf('<td><strong class="rak-voucher" data-state="%s">%s</strong><details><summary>Detalhes</summary><small>%s</small>%s</details></td>',
+            esc_attr($voucher->state ?? 'blocked'), esc_html(Vouchers::STATES[$voucher->state ?? 'blocked']), esc_html($voucher->reason ?? 'Aguardando processamento.'),
             $voucher && $voucher->state === 'used' ? '<small>' . esc_html(($voucher->collected_at ? $voucher->collected_at . ' UTC' : 'Data não registrada') . ' · ' . PickupStaff::collectedBy($voucher)) . '</small>' : '');
-        printf('<td>%s<small><a href="%s">Pedido %s</a>%s</small></td><td><button type="button" class="button" data-view>Visualizar</button>',
+        printf('<td>%s<small><a href="%s">Pedido %s</a>%s</small><small>Total: %s</small><small>Criado em %s</small></td><td><div class="rak-row-actions"><button type="button" class="button" data-view>Visualizar</button>',
             esc_html($entry['order']->get_date_paid()?->date_i18n('d/m/Y H:i') ?? '—'),
             esc_url($entry['order']->get_edit_order_url()), esc_html($entry['order']->get_order_number()),
-            $exceptions ? ' · ' . esc_html(wc_get_order_status_name($entry['order']->get_status())) : '');
+            $exceptions ? ' · ' . esc_html(wc_get_order_status_name($entry['order']->get_status())) : '',
+            wp_kses_post(wc_price($entry['order']->get_total())), esc_html($entry['order']->get_date_created()?->date_i18n('d/m/Y H:i') ?? '—'));
         if (RequestEdit::allowed()) echo ' <button type="button" class="button" data-edit>Editar</button>';
         if (!$exceptions) echo ' <button type="button" class="button button-primary" data-save>Salvar</button>';
-        printf('<p>Total do pedido: %s · Criado em %s</p>', wp_kses_post(wc_price($entry['order']->get_total())), esc_html($entry['order']->get_date_created()?->date_i18n('d/m/Y H:i') ?? '—'));
+        echo '</div>';
         if ($exceptions && RequestFinance::payable($entry['row'], $entry['order'])) printf('<p><a href="%s">Retomar pagamento</a></p>', esc_url($entry['order']->get_checkout_payment_url()));
         echo '</td></tr>';
     }
@@ -326,11 +380,13 @@ final class RequestAdmin {
         $format = self::text($_POST, 'format');
         if (!in_array($format, ['all', 'selected', 'files'], true)) wp_die('Formato inválido.', '', ['response' => 400]);
         $selected = [];
-        foreach (array_slice((array) ($_POST['selected'] ?? []), 0, 30) as $value) {
+        foreach ((array) ($_POST['selected'] ?? []) as $value) {
             if (is_string($value) && preg_match('/^[1-9]\d*:\d+$/D', $value)) $selected[$value] = true;
         }
         if ($format !== 'all' && !$selected) wp_die('Selecione participantes.', '', ['response' => 400]);
-        $entries = RequestQueue::entries(RequestQueue::filters($_POST), false, self::text($_POST, 'view') === 'awaiting');
+        $filters = RequestQueue::filters($_POST);
+        if (RequestQueue::period($filters) === null) wp_die('Período de inscrição inválido.', '', ['response' => 400]);
+        $entries = RequestQueue::entries($filters, false, self::text($_POST, 'view') === 'awaiting');
         $matching = static function () use ($entries, $format, $selected): \Generator {
             foreach ($entries as $entry) {
                 if ($format === 'all' || isset($selected[$entry['row']->id . ':' . $entry['index']])) yield $entry;
@@ -340,7 +396,7 @@ final class RequestAdmin {
             'type' => $format, 'race' => absint($_POST['race'] ?? 0) ?: 'todas',
             'view' => self::text($_POST, 'view') === 'awaiting' ? 'aguardando' : 'confirmados',
             'selected' => $format === 'all' ? [] : array_keys($selected),
-            'filters' => array_keys(array_filter(RequestQueue::filters($_POST))),
+            'filters' => array_keys(array_filter($filters)),
 
         ]);
     }

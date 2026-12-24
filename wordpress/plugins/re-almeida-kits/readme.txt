@@ -1,7 +1,7 @@
 === Re Almeida Kits ===
 Requires at least: 6.7
 Requires PHP: 8.3
-Stable tag: 1.14.4
+Stable tag: 1.14.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -46,6 +46,12 @@ Não cadastre documentos pessoais: somente exigências públicas.
 Textos das condições possuem histórico privado e versão incremental.
 
 == Changelog ==
+
+= 1.14.5 =
+Corrige a recuperação de pedidos no HPOS e a exportação de todos os registros filtrados.
+Reorganiza a Central com filtros por data e horário, paginação de 50, 100 ou 200
+registros e ações em lote. Protege contas e pedidos vinculados com pendências financeiras
+ou de retirada, com registro de auditoria e alertas específicos. Esquema 6 preservado.
 
 = 1.14.1 =
 Exportação XLSX de retiradas conforme o modelo aprovado, com 15 colunas, filtros do painel
