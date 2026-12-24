@@ -111,9 +111,29 @@
     return [...panel.querySelectorAll('[name="selected[]"]:checked')].map((box) => box.closest("tr"));
   }
 
-  panel.querySelector("#rak-select-all")?.addEventListener("change", (event) => {
-    for (const box of panel.querySelectorAll('[name="selected[]"]')) box.checked = event.target.checked;
+  const selectAll = panel.querySelector("#rak-select-all");
+  const selectionCount = panel.querySelector("[data-selection-count]");
+  const boxes = [...panel.querySelectorAll('[name="selected[]"]')];
+  function syncSelection() {
+    const count = boxes.filter((box) => box.checked).length;
+    if (selectAll) {
+      selectAll.checked = count === boxes.length;
+      selectAll.indeterminate = count > 0 && count < boxes.length;
+    }
+    if (selectionCount) selectionCount.textContent = count + " selecionados nesta página";
+    for (const button of panel.querySelectorAll("[data-selection]")) button.disabled = count === 0;
+    const preparation = panel.querySelector('[name="batchPickup"]');
+    if (preparation) preparation.disabled = count === 0;
+  }
+  selectAll?.addEventListener("change", () => {
+    for (const box of boxes) box.checked = selectAll.checked;
+    syncSelection();
   });
+  panel.addEventListener("change", (event) => {
+    if (event.target.matches('[name="selected[]"]')) syncSelection();
+  });
+  window.addEventListener("pageshow", syncSelection);
+  syncSelection();
   panel.querySelector("#rak-export")?.addEventListener("submit", (event) => {
     if (event.submitter?.value === "all" || selected().length) return;
     event.preventDefault();

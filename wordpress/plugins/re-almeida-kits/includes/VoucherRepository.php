@@ -56,6 +56,17 @@ final class VoucherRepository {
         return $wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE request_id=%d AND line_index=%d", $request, $line));
     }
 
+    public static function forRequests(array $requests): array {
+        if (!$requests || (int) get_option('rak_schema_version') < 5) return [];
+        global $wpdb;
+        $table = Accounts::table('vouchers');
+        $placeholders = implode(',', array_fill(0, count($requests), '%d'));
+        $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM $table WHERE request_id IN ($placeholders) ORDER BY id", $requests));
+        $result = [];
+        foreach ($rows as $row) $result[$row->request_id][$row->line_index] ??= $row;
+        return $result;
+    }
+
     public static function token(string $token): ?object {
         if ((int) get_option('rak_schema_version') < 5) return null;
         if (!preg_match('/^[a-f0-9]{64}$/D', $token)) return null;

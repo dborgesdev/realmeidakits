@@ -148,7 +148,7 @@ final class PickupStaff {
         $records = $wpdb->get_col($wpdb->prepare("SELECT option_value FROM $wpdb->options WHERE option_name LIKE %s ORDER BY option_id DESC LIMIT 21 OFFSET %d",
             $wpdb->esc_like(self::AUDIT) . '%', ($page - 1) * 20));
         if (!$records && $page === 1) return;
-        echo '<details open><summary>Histórico de exportações</summary><ul>';
+        echo '<details class="rak-export-history"' . (isset($_GET['exports_page']) ? ' open' : '') . '><summary>Histórico de exportações</summary><ul>';
         foreach (array_slice($records, 0, 20) as $raw) {
             $event = maybe_unserialize($raw);
             if (!is_array($event)) continue;

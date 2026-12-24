@@ -50,13 +50,36 @@ final class RequestQueue {
 
     public static function filters(array $input): array {
         $result = [];
-        foreach (['q', 'race', 'modality', 'documents', 'pickup', 'voucher', 'previous', 'finance_history', 'request'] as $key) {
+        foreach (['q', 'race', 'modality', 'documents', 'pickup', 'voucher', 'previous', 'finance_history', 'request',
+            'date_from', 'time_from', 'date_until', 'time_until'] as $key) {
             $result[$key] = is_string($input[$key] ?? null) ? sanitize_text_field(wp_unslash($input[$key])) : '';
         }
         return $result;
     }
 
-    public static function matches(array $entry, array $filters): bool {
+    public static function period(array $filters): ?array {
+        $bounds = [];
+        foreach (['from', 'until'] as $side) {
+            $date = $filters['date_' . $side] ?? '';
+            $time = $filters['time_' . $side] ?? '';
+            if ($date === '' && $time === '') continue;
+            $value = $date . ' ' . ($time ?: '00:00');
+            $boundary = \DateTimeImmutable::createFromFormat('!Y-m-d H:i', $value, wp_timezone());
+            if (!$boundary || $boundary->format('Y-m-d H:i') !== $value) return null;
+            if ($side === 'until' && $time === '') $boundary = $boundary->modify('+1 day');
+            $bounds[$side] = $boundary->getTimestamp();
+        }
+        if (isset($bounds['from'], $bounds['until']) && $bounds['from'] >= $bounds['until']) return null;
+        return $bounds;
+    }
+
+    public static function matches(array $entry, array $filters, ?array $period): bool {
+        if ($period === null) return false;
+        if ($period) {
+            $created = $entry['order']->get_date_created()?->getTimestamp();
+            if ($created === null || $created < ($period['from'] ?? PHP_INT_MIN) ||
+                $created >= ($period['until'] ?? PHP_INT_MAX)) return false;
+        }
         $line = $entry['line'];
         if (($filters['request'] ?? '') !== '' && (int) $filters['request'] !== (int) $entry['row']->id) return false;
         if (($filters['previous'] ?? '') !== '1' && self::past($line)) return false;
@@ -77,24 +100,54 @@ final class RequestQueue {
         return is_string($date) && $date !== '' && substr($date, 0, 10) < current_time('Y-m-d');
     }
 
+    private static function intactLink(object $row, $order): bool {
+        $id = (int) $row->order_id;
+        $request = (int) $row->id;
+        if (!$order) {
+            if (OrderRetention::wasDiscardedUnpaid($id, $request)) return false;
+            $kind = 'missing';
+            $detail = 'pedido inexistente no WooCommerce';
+        } elseif ($order->has_status('trash')) {
+            if (OrderRetention::discardedUnpaid($order)) return false;
+            $kind = 'trashed';
+            $detail = 'pedido na lixeira do WooCommerce com histórico ou pendência financeira';
+        } elseif (!get_userdata((int) $row->owner_id)) {
+            $kind = 'account-missing';
+            $detail = 'conta do titular excluída ou ausente no WordPress';
+        } elseif ((int) $order->get_customer_id() === (int) $row->owner_id) {
+            return true;
+        } elseif (!(int) $order->get_customer_id() && $order->get_meta('_anonymized') === 'yes') {
+            return false;
+        } else {
+            $kind = 'owner-mismatch';
+            $detail = 'titular do pedido divergente do titular da solicitação';
+        }
+        NotificationQueue::alert("order-link:$kind:$request:$id",
+            "Solicitação #$request, pedido #$id: $detail. Confira o histórico antes de cobrar ou entregar.", $request, false);
+        return false;
+    }
+
     public static function entries(array $filters, bool $exceptions = false, bool $awaiting = false): \Generator {
         if (!function_exists('wc_get_orders')) return;
+        $period = self::period($filters);
+        if ($period === null) return;
         global $wpdb;
         $table = Accounts::table('requests');
+        $statuses = wc_get_order_statuses();
         $before = PHP_INT_MAX;
         do {
             $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM $table WHERE id<%d AND order_id IS NOT NULL ORDER BY id DESC LIMIT 100", $before));
             if (!$rows) break;
             $before = (int) end($rows)->id;
-            $orders = wc_get_orders(['include' => array_map('intval', array_column($rows, 'order_id')), 'limit' => count($rows)]);
+            // HPOS maps post__in to the order ID, and the legacy store passes it to WP_Query.
+            $orders = wc_get_orders(['post__in' => array_map('intval', array_column($rows, 'order_id')),
+                'type' => 'shop_order', 'status' => [...array_keys($statuses), 'trash'], 'limit' => count($rows)]);
             $orders = array_combine(array_map(static fn($order) => $order->get_id(), $orders), $orders);
-            update_meta_cache('user', array_unique(array_map('intval', array_column($rows, 'owner_id'))));
+            cache_users(array_unique(array_map('intval', array_column($rows, 'owner_id'))));
+            $vouchers = VoucherRepository::forRequests(array_column($rows, 'id'));
             foreach ($rows as $row) {
-                $order = $orders[(int) $row->order_id] ?? null;
-                if (!$order || (int) $order->get_customer_id() !== (int) $row->owner_id) {
-                    NotificationQueue::alert('order-link:' . $row->id, 'Solicitação ' . $row->id . ' apresenta vínculo WooCommerce indisponível ou titular divergente. Conferir o histórico antes de cobrar ou entregar.', (int) $row->id);
-                    continue;
-                }
+                $order = $orders[(int) $row->order_id] ?? wc_get_order((int) $row->order_id);
+                if (!self::intactLink($row, $order) || !isset($statuses['wc-' . $order->get_status()])) continue;
                 $paid = self::paid($order);
                 $financialException = !$paid || (bool) $order->get_meta('_rak_payment_conflict');
                 if ($awaiting) {
@@ -103,18 +156,17 @@ final class RequestQueue {
                 if (!$financialException && $exceptions) continue;
                 $snapshot = json_decode($row->snapshot, true) ?: [];
                 $operations = RequestOperations::read($row);
-                Vouchers::sync($row);
                 foreach ($snapshot['lines'] ?? [] as $index => $original) {
                     $line = array_replace($original, $operations['lines'][$index] ?? []);
                     if (!$paid && !$order->get_date_paid() && !(float) $order->get_total_refunded() && ($filters['finance_history'] ?? '') !== '1' && !RequestFinance::open($line)) continue;
-                    $voucher = VoucherRepository::get((int) $row->id, $index);
+                    $voucher = $vouchers[$row->id][$index] ?? null;
                     if ($voucher && $voucher->state === 'used') $line['pickupStatus'] = 'collected';
                     [$person, $item] = self::item($snapshot, $line);
                     $holder = $snapshot['responsible']['name'] ?? '';
                     $registration = self::registration($line, $item);
                     $entry = ['row' => $row, 'index' => $index, 'line' => $line, 'holder' => $holder, 'item' => $item, 'person' => $person,
                         'cpf' => $person['cpf'] ?? $line['cpf'] ?? '', 'registration' => $registration, 'version' => $operations['version'], 'order' => $order, 'voucher' => $voucher];
-                    if (self::matches($entry, $filters)) yield $entry;
+                    if (self::matches($entry, $filters, $period)) yield $entry;
                 }
             }
         } while (count($rows) === 100);

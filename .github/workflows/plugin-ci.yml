@@ -1,0 +1,47 @@
+name: Plugin CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          $packageManager = (Get-Content package.json -Raw | ConvertFrom-Json).packageManager
+          npm install --global $packageManager
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - name: Validate PHP
+        shell: pwsh
+        run: |
+          foreach ($file in (Get-ChildItem wordpress/plugins/re-almeida-kits -Recurse -Filter '*.php' -File)) {
+            php -l $file.FullName
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Test with a package built from this revision
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP 'rak-test-package'
+          ./scripts/package-plugin.ps1 -OutputDirectory $output
+          $env:RAK_TEST_PLUGIN_ZIP = Join-Path $output 're-almeida-kits.zip'
+          pnpm test

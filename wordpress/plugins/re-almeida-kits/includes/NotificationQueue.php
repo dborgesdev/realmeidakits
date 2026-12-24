@@ -67,8 +67,8 @@ final class NotificationQueue {
         if ($id && $record->status === 'pending' && !wp_next_scheduled('rak_notification_send', [$id])) wp_schedule_single_event(time() + 5, 'rak_notification_send', [$id]);
         return $id;
     }
-    public static function alert(string $key, string $message, int $request = 0): void {
-        self::enqueue('alert:' . $key . ':' . gmdate('Y-m-d'), $request, get_option('admin_email'),
+    public static function alert(string $key, string $message, int $request = 0, bool $daily = true): void {
+        self::enqueue('alert:' . $key . ($daily ? ':' . gmdate('Y-m-d') : ''), $request, get_option('admin_email'),
             'Intervenção necessária — Re Almeida Kits', '<p>' . esc_html($message) . '</p>' . TransactionalMail::button(admin_url('edit.php?post_type=corrida&page=rak-requests&view=exceptions'), 'Abrir Central Operacional'));
     }
     public static function send(int $id): void {
