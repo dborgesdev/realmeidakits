@@ -25,10 +25,22 @@ export default function OrderSummary({
           const additional = price !== null && base !== null ? price - base : 0;
           return (
             <article className="order-item" key={item.raceId}>
-              <div>
+              <div className="w-full">
                 <h3>{race.name}</h3>
+                <p className="order-modality-value">
+                  <strong>
+                    Modalidade:{" "}
+                    {item.modality === "appai" ? "Kit APPAI" : "Kit Oficial"}
+                  </strong>
+                  <strong>
+                    {price === null ? "A confirmar" : money(price)}
+                  </strong>
+                </p>
                 <p>
-                  {modalityLabel(item)} · {item.distance}
+                  {item.modality === "appai" && (
+                    <>{modalityLabel(item).replace("APPAI · ", "")} · </>
+                  )}
+                  {item.distance}
                 </p>
                 {item.modality === "oficial" && item.kitType && (
                   <p>
@@ -39,7 +51,7 @@ export default function OrderSummary({
                 {additional > 0 && base !== null && (
                   <p>Serviço de retirada {money(base)}</p>
                 )}
-                {item.size && <p>Tamanho {item.size}</p>}
+                {item.size && <p>Camiseta: {item.size}</p>}
                 {item.pickup && <p>{item.pickup}</p>}
                 <small>
                   {item.modality === "appai"
@@ -47,7 +59,6 @@ export default function OrderSummary({
                     : `Inscrição ${item.registration}`}
                 </small>
               </div>
-              <strong>{price === null ? "A confirmar" : money(price)}</strong>
             </article>
           );
         })}

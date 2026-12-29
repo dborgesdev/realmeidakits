@@ -30,27 +30,41 @@ async function readResponse<T>(
   init: RequestInit,
   binary = false,
 ): Promise<T> {
-  const response = await fetch(url, {
-    ...init,
-    credentials: "same-origin",
-    cache: "no-store",
-    redirect: "error",
-    signal: AbortSignal.timeout(15000),
-  });
-  if (binary && response.ok) return (await response.blob()) as T;
-  const data = await response.json().catch(() => null);
-  if (!data || typeof data !== "object")
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(url, {
+      ...init,
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "error",
+      signal: controller.signal,
+    });
+    if (binary && response.ok) return (await response.blob()) as T;
+    const data = await response.json().catch(() => null);
+    if (!data || typeof data !== "object")
+      throw new AccountError(
+        "O serviço de contas está indisponível. Tente novamente em instantes.",
+        response.status,
+      );
+    if (!response.ok)
+      throw new AccountError(
+        typeof data.message === "string"
+          ? data.message
+          : "Não foi possível concluir a operação.",
+        response.status,
+        typeof data.code === "string" ? data.code : undefined,
+      );
+    return data as T;
+  } catch (error) {
+    if (error instanceof AccountError) throw error;
     throw new AccountError(
-      "Resposta inválida do serviço de contas.",
-      response.status,
+      "Não foi possível conectar ao serviço de contas. Confira sua conexão e tente novamente.",
+      0,
     );
-  if (!response.ok)
-    throw new AccountError(
-      data.message || "Não foi possível concluir a operação.",
-      response.status,
-      data.code,
-    );
-  return data as T;
+  } finally {
+    window.clearTimeout(timeout);
+  }
 }
 
 export function bootstrapAccount() {

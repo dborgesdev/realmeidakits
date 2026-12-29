@@ -16,11 +16,19 @@ final class PersonalDocuments {
     public static function boot(): void {
         add_action('rest_api_init', static function (): void {
             $permission = [RequestDrafts::class, 'permission'];
-            register_rest_route('re-almeida/v1', '/account/identity-document', [
+            register_rest_route('re-almeida/v1', '/account/identity-document(?:/(?P<participant>[1-9][0-9]*))?', [
                 ['methods' => 'GET', 'permission_callback' => $permission, 'callback' => static function ($request) {
                     $owner = NativeSession::user($request);
-                    $token = get_user_meta($owner, self::PROFILE, true);
+                    $participant = (int) $request['participant'];
+                    $cpf = self::directoryCpf($owner, $participant);
+                    if (!Identity::cpf($cpf)) return Identity::error('Cadastro indisponível.', 404);
+                    $token = get_user_meta($owner, self::profileKey($participant), true);
                     $record = is_string($token) ? PrivateDocumentStore::record($owner, $token) : null;
+                    if (($record['context']['cpf'] ?? '') !== $cpf) $record = null;
+                    if (!$record) {
+                        $source = self::source($cpf, $owner, $participant);
+                        if ($source) return ['registered' => true, 'status' => 'received', 'maxBytes' => PrivateDocumentStore::limit()];
+                    }
                     return ['registered' => (bool) $record, 'status' => $record ? (self::rejected($owner, $token) ? 'rejected' : 'received') : null,
                         'maxBytes' => PrivateDocumentStore::limit()];
                 }],
@@ -32,6 +40,18 @@ final class PersonalDocuments {
         });
     }
 
+    private static function profileKey(int $participant): string {
+        return $participant ? self::PROFILE . '_' . $participant : self::PROFILE;
+    }
+
+    private static function directoryCpf(int $owner, int $participant): string {
+        if (!$participant) return Identity::digits(Accounts::profile($owner)['cpf'] ?? '');
+        foreach (Accounts::participants($owner) as $entry) {
+            if ($entry['id'] === $participant) return $entry['person']['cpf'];
+        }
+        return '';
+    }
+
     private static function ownerForCpf(string $cpf): int {
         if (!Identity::cpf($cpf)) return 0;
         global $wpdb;
@@ -41,17 +61,23 @@ final class PersonalDocuments {
 
     public static function upload(\WP_REST_Request $request) {
         $owner = NativeSession::user($request);
-        $cpf = Identity::digits(Accounts::profile($owner)['cpf']);
-        if (Identity::cpf($cpf) && !self::ownerForCpf($cpf)) {
+        $participant = (int) $request['participant'];
+        $cpf = self::directoryCpf($owner, $participant);
+        if (!Identity::cpf($cpf)) return Identity::error('Cadastro indisponível.', 404);
+        if (!$participant && !self::ownerForCpf($cpf)) {
             Accounts::locked('identity', static fn() => Accounts::claim($cpf, $owner));
         }
-        if (self::ownerForCpf($cpf) !== $owner) return Identity::error('Confirme o CPF no cadastro do titular antes de enviar.', 409);
+        if (!$participant && self::ownerForCpf($cpf) !== $owner) return Identity::error('Confirme o CPF no cadastro do titular antes de enviar.', 409);
         $file = $request->get_file_params()['file'] ?? null;
         if (!is_array($file)) return Identity::error('Envie o RG ou a CNH em PDF, JPG ou PNG.', 415);
-        return Accounts::locked('personal_document_' . $owner, static function () use ($owner, $file, $cpf) {
-            $token = PrivateDocumentStore::put($owner, $file, ['kind' => self::ID, 'cpf' => $cpf]);
+        return Accounts::locked('personal_document_' . $owner, static function () use ($owner, $file, $cpf, $participant) {
+            if ($cpf !== self::directoryCpf($owner, $participant)) return Identity::error('O cadastro foi alterado. Atualize e tente novamente.', 409);
+            $registered = (string) get_user_meta($owner, self::profileKey($participant), true);
+            $previous = (PrivateDocumentStore::record($owner, $registered)['context']['cpf'] ?? '') === $cpf
+                ? $registered : (self::source($cpf, $owner, $participant)['token'] ?? '');
+            $token = PrivateDocumentStore::put($owner, $file, ['kind' => self::ID, 'cpf' => $cpf, 'replaces' => $previous]);
             if (is_wp_error($token)) return $token;
-            if (!update_user_meta($owner, self::PROFILE, $token)) {
+            if (!update_user_meta($owner, self::profileKey($participant), $token)) {
                 PrivateDocumentStore::remove($owner, $token);
                 return Identity::error('Não foi possível salvar o documento pessoal.', 503);
             }
@@ -73,14 +99,14 @@ final class PersonalDocuments {
         }
     }
 
-    private static function source(string $cpf, int $requester): ?array {
-        $owner = self::ownerForCpf($cpf);
-        if (!$owner && Identity::digits(Accounts::profile($requester)['cpf']) === $cpf) $owner = $requester;
-        if (!$owner) return null;
-        $token = get_user_meta($owner, self::PROFILE, true);
-        if (is_string($token) && $token !== '') {
-            // An explicit replacement in Minha conta is authoritative, including its rejection.
-            return self::usable($owner, $token, $cpf) ? ['owner' => $owner, 'token' => $token] : null;
+    private static function source(string $cpf, int $owner, int $participant, bool $allowVerifiedOwner = false): ?array {
+        $keys = [self::profileKey($participant)];
+        if ($participant && self::directoryCpf($owner, 0) === $cpf) $keys[] = self::PROFILE;
+        foreach ($keys as $key) {
+            $token = get_user_meta($owner, $key, true);
+            if (is_string($token) && (PrivateDocumentStore::record($owner, $token)['context']['cpf'] ?? '') === $cpf) {
+                return self::usable($owner, $token, $cpf) ? ['owner' => $owner, 'token' => $token] : null;
+            }
         }
         if (!KitOrderRepository::ready()) return null;
         $before = 0;
@@ -95,10 +121,21 @@ final class PersonalDocuments {
                     $candidate = $item['documents'][self::ID] ?? '';
                     if (($person['cpf'] ?? '') !== $cpf || !$candidate ||
                         ($line['reviews'][self::ID]['status'] ?? '') === 'rejected') continue;
+                    $grant = self::grant($owner, $candidate);
+                    if ($grant) {
+                        if ((int) $grant['owner'] !== $owner || ($grant['cpf'] ?? '') !== $cpf) continue;
+                        $candidate = $grant['token'];
+                    }
                     if (self::usable($owner, $candidate, $cpf)) return ['owner' => $owner, 'token' => $candidate];
                 }
             }
         } while (count($rows) === 20);
+        if ($participant && $allowVerifiedOwner) {
+            $verifiedOwner = self::ownerForCpf($cpf);
+            if ($verifiedOwner && $verifiedOwner !== $owner) {
+                return self::source($cpf, $verifiedOwner, 0);
+            }
+        }
         return null;
     }
 
@@ -131,7 +168,7 @@ final class PersonalDocuments {
             $person = json_decode(wp_json_encode($participant), true);
             if (empty($person['items'])) continue;
             $cpf = self::participantCpf($owner, $person);
-            if ($cpf && self::source($cpf, $owner)) $ids[] = $person['id'];
+            if ($cpf && self::source($cpf, $owner, (int) $person['directoryId'], true)) $ids[] = $person['id'];
         }
         return ['available' => $ids];
     }
@@ -141,7 +178,7 @@ final class PersonalDocuments {
             return Identity::error('Muitas confirmações de identificação. Aguarde antes de tentar novamente.', 429);
         }
         $cpf = self::participantCpf($owner, $person);
-        $source = $cpf ? self::source($cpf, $owner) : null;
+        $source = $cpf ? self::source($cpf, $owner, (int) $person['directoryId'], true) : null;
         if (!$source) return Identity::error('A identificação não está disponível para reutilização. Envie outro arquivo.', 409);
         $reference = 'reuse-' . bin2hex(random_bytes(16));
         $grant = $source + ['cpf' => $cpf, 'by' => $owner, 'at' => gmdate('c'),

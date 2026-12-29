@@ -366,6 +366,41 @@ test("modalities, distances, kit types, sizes and pickup are per race", () => {
     false,
   );
 });
+test("an unavailable earlier modality remains selected until an explicit change", () => {
+  const officialOnly = {
+    ...rio,
+    modalities: rio.modalities.filter((mode) => mode.id === "oficial"),
+  };
+  const previous = makeSelection(officialOnly, "appai");
+  assert.equal(previous.modality, "appai");
+  assert.equal(optionsReady(previous, officialOnly), false);
+  assert.equal(
+    changeSelection(previous, { modality: "oficial" }, officialOnly).modality,
+    "oficial",
+  );
+});
+test("official shirt choice is validated independently of the kit price", () => {
+  const race = {
+    ...rio,
+    modalities: rio.modalities.map((mode) =>
+      mode.id === "oficial"
+        ? { ...mode, sizes: ["M", "Sem camiseta"], requireShirtSize: true }
+        : mode,
+    ),
+  };
+  const item = { ...configured(rio), size: "" };
+  assert.equal(optionsReady(item, race), false);
+  assert.equal(optionsReady({ ...item, size: "M" }, race), true);
+  const noShirt = { ...item, size: "Sem camiseta" };
+  assert.equal(optionsReady(noShirt, race), true);
+  assert.equal(itemPrice(noShirt, race), itemPrice(item, rio));
+});
+test("participant contact email is required for new requests", () => {
+  const person = makeParticipant(1).person;
+  assert.equal(personReady({ ...person, email: "" }), false);
+  assert.equal(personReady({ ...person, email: "invalido" }), false);
+  assert.equal(personReady({ ...person, email: "demo@example.invalid" }), true);
+});
 test("documents depend on race and modality; only personal documents are reusable", () => {
   const a = configured(rio),
     b = configured(primavera, "appai"),

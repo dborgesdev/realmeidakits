@@ -49,10 +49,7 @@ function reconcile(
     raceModalities: Object.fromEntries(
       draft.selectedRaceIds.flatMap((id) => {
         const mode = draft.raceModalities?.[id];
-        return mode &&
-          catalog.get(id)?.modalities.some((entry) => entry.id === mode)
-          ? [[id, mode]]
-          : [];
+        return mode && catalog.has(id) ? [[id, mode]] : [];
       }),
     ),
     participants: draft.participants.map((person) => ({
@@ -73,7 +70,8 @@ function reconcile(
         const mode = race?.modalities.find(
           (entry) => entry.id === item.modality,
         );
-        if (!race || !mode) return [];
+        if (!race) return [];
+        if (!mode) return [item];
         const options = raceOptions(race, mode.id);
         return [
           {

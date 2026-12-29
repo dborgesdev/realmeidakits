@@ -72,7 +72,21 @@ final class RequestAdmin {
         $exceptions = self::text($_GET, 'view') === 'exceptions';
         $awaiting = self::text($_GET, 'view') === 'awaiting';
         $view = $exceptions ? 'exceptions' : ($awaiting ? 'awaiting' : '');
-        $args = array_filter($filters, static fn($value) => $value !== '') + ['view' => $view];
+        $sortOptions = ['date_desc' => 'Solicitação — mais recentes', 'date_asc' => 'Solicitação — mais antigas',
+            'name_asc' => 'Participante — A a Z', 'name_desc' => 'Participante — Z a A'];
+        $sort = self::text($_GET, 'sort');
+        if (!isset($sortOptions[$sort])) $sort = 'date_desc';
+        $duplicatesOnly = self::text($_GET, 'duplicate_bib') === '1';
+        $args = array_filter($filters, static fn($value) => $value !== '') + ['view' => $view, 'sort' => $sort];
+        if ($duplicatesOnly) $args['duplicate_bib'] = '1';
+        $bibs = [];
+        if ($duplicatesOnly) {
+            try {
+                $bibs = RequestOperations::bibAssignments($filters['race']);
+            } catch (\RuntimeException $failure) {
+                wp_die(esc_html($failure->getMessage()), '', ['response' => 503]);
+            }
+        }
         $user = get_current_user_id();
         $perPage = (int) get_user_meta($user, self::PAGE_SIZE_META, true);
         $page = max(1, absint(self::text($_GET, 'paged')));
@@ -84,36 +98,33 @@ final class RequestAdmin {
             $page = 1;
         }
         if (!in_array($perPage, self::PAGE_SIZES, true)) $perPage = self::PAGE_SIZES[0];
-        $entries = $lastPage = $races = $requests = $orders = [];
+        $entries = $races = $locations = $requests = $orders = [];
         $counts = ['Inscrições aguardando análise' => 0, 'Inscrições com documentos rejeitados' => 0,
             'Inscrições com retirada pendente' => 0, 'Inscrições retiradas' => 0];
         $period = RequestQueue::period($filters);
-        $total = 0;
         $baseFilters = array_replace(RequestQueue::filters([]), array_intersect_key($filters, array_flip(['previous', 'finance_history', 'request'])));
         foreach (RequestQueue::entries($baseFilters, $exceptions, $awaiting) as $entry) {
             $line = $entry['line'];
             $races[$line['raceId']] = $line['race'] . (RequestQueue::past($line) ? ' (Anterior)' : ' (Atual/futura ou sem data)');
+            $location = RequestQueue::pickupLocation($entry);
+            if ($location !== '') $locations[$location] = $location;
             if (!RequestQueue::matches($entry, $filters, $period)) continue;
+            if ($duplicatesOnly && count($bibs[$line['raceId']][RequestOperations::bibKey((string) ($line['bib'] ?? ''))] ?? []) < 2) continue;
             $requests[$entry['row']->id] = true;
             $orders[$entry['order']->get_id()] = true;
             $counts['Inscrições aguardando análise'] += (int) ($line['documentStatus'] === 'pending_review');
             $counts['Inscrições com documentos rejeitados'] += (int) ($line['documentStatus'] === 'rejected');
             $counts['Inscrições com retirada pendente'] += (int) ($line['pickupStatus'] !== 'collected');
             $counts['Inscrições retiradas'] += (int) ($line['pickupStatus'] === 'collected');
-            $entryPage = intdiv($total, $perPage) + 1;
-            if ($entryPage === $page) $entries[] = $entry;
-            if ($entryPage < $page) {
-                if ($total % $perPage === 0) $lastPage = [];
-                $lastPage[] = $entry;
-            }
-            $total++;
+            $entries[] = $entry;
         }
+        RequestQueue::sort($entries, $sort);
+        $total = count($entries);
         $pages = max(1, (int) ceil($total / $perPage));
-        if ($page > $pages) {
-            $page = $pages;
-            $entries = $lastPage;
-        }
+        $page = min($page, $pages);
+        $entries = array_slice($entries, ($page - 1) * $perPage, $perPage);
         asort($races);
+        natcasesort($locations);
         printf('<div class="wrap rak-operations" data-ajax="%s" data-nonce="%s"><h1>Central de Retirada de Kits</h1>',
             esc_url(admin_url('admin-ajax.php')), esc_attr(wp_create_nonce(self::NONCE)));
         printf('<nav class="nav-tab-wrapper" aria-label="Visões"><a class="nav-tab%s" href="%s">Pagamentos confirmados</a><a class="nav-tab%s" href="%s">Exceções financeiras</a></nav>',
@@ -135,6 +146,9 @@ final class RequestAdmin {
         printf('<label>Nome, CPF, inscrição ou titular<input name="q" type="search" value="%s"></label>', esc_attr($filters['q']));
         self::select('race', 'Corrida', ['' => 'Todas'] + $races, $filters['race']);
         self::select('modality', 'Modalidade', ['' => 'Todas', 'oficial' => 'Kit Oficial', 'appai' => 'APPAI'], $filters['modality']);
+        self::select('pickup_location', 'Local da retirada', ['' => 'Todos'] + $locations, $filters['pickup_location']);
+        self::select('sort', 'Ordenar por', $sortOptions, $sort);
+        printf('<label><input type="checkbox" name="duplicate_bib" value="1"%s> Números de peito duplicados</label>', checked($duplicatesOnly, true, false));
         echo '</div><fieldset><legend>Período de inscrição</legend><div class="rak-controls">';
         foreach (['from' => 'inicial', 'until' => 'final'] as $side => $label) {
             printf('<label>Data %s<input type="date" name="date_%s" value="%s"></label><label>Horário %s<input type="time" name="time_%s" value="%s"></label>',
@@ -157,6 +171,7 @@ final class RequestAdmin {
             wp_nonce_field(self::NONCE, '_wpnonce', false);
             printf('<input type="hidden" name="view" value="%s">', esc_attr($view));
             foreach ($filters as $key => $value) printf('<input type="hidden" name="%s" value="%s">', esc_attr($key), esc_attr($value));
+            if ($duplicatesOnly) echo '<input type="hidden" name="duplicate_bib" value="1">';
             echo '<fieldset><legend>Exportação</legend><div class="rak-controls"><button class="button" name="format" value="all">Exportar filtros (.xlsx)</button><button class="button" name="format" value="selected" data-selection disabled>Exportar selecionados</button></div></fieldset>';
             echo '<fieldset><legend>Operações em lote</legend><div class="rak-controls"><button class="button" name="format" value="files" data-selection disabled>Baixar anexos selecionados (.zip)</button>';
             echo '<button type="button" class="button" data-batch="approve" data-selection disabled>Aprovar selecionados</button>';
@@ -169,7 +184,14 @@ final class RequestAdmin {
         else {
             echo '<div class="rak-table" role="region" aria-label="Tabela de solicitações" tabindex="0"><table class="widefat striped"><thead><tr>';
             if (!$exceptions) echo '<th><input type="checkbox" aria-label="Selecionar página" id="rak-select-all"></th>';
-            foreach (['Participante e titular', 'Corrida e modalidade', 'Inscrição', 'Nº de peito', 'Documentos', 'Retirada', 'Voucher', 'Pagamento', 'Ações'] as $heading) printf('<th scope="col">%s</th>', esc_html($heading));
+            $nameSort = $sort === 'name_asc' ? 'name_desc' : 'name_asc';
+            printf('<th scope="col"%s><a href="%s">Participante e titular</a></th>',
+                str_starts_with($sort, 'name_') ? ' aria-sort="' . ($sort === 'name_asc' ? 'ascending' : 'descending') . '"' : '',
+                esc_url(self::url(array_replace($args, ['sort' => $nameSort]))));
+            foreach (['Corrida e modalidade', 'Inscrição', 'Nº de peito', 'Documentos', 'Retirada', 'Voucher'] as $heading) printf('<th scope="col">%s</th>', esc_html($heading));
+            printf('<th scope="col"%s>Pagamento<br><a href="%s">Data da solicitação</a></th><th scope="col">Ações</th>',
+                str_starts_with($sort, 'date_') ? ' aria-sort="' . ($sort === 'date_asc' ? 'ascending' : 'descending') . '"' : '',
+                esc_url(self::url(array_replace($args, ['sort' => $sort === 'date_desc' ? 'date_asc' : 'date_desc']))));
             echo '</tr></thead><tbody>';
             foreach ($entries as $entry) self::row($entry, $exceptions);
             echo '</tbody></table></div>';
@@ -387,8 +409,16 @@ final class RequestAdmin {
         $filters = RequestQueue::filters($_POST);
         if (RequestQueue::period($filters) === null) wp_die('Período de inscrição inválido.', '', ['response' => 400]);
         $entries = RequestQueue::entries($filters, false, self::text($_POST, 'view') === 'awaiting');
-        $matching = static function () use ($entries, $format, $selected): \Generator {
+        $duplicatesOnly = self::text($_POST, 'duplicate_bib') === '1';
+        try {
+            $bibs = $duplicatesOnly ? RequestOperations::bibAssignments($filters['race']) : [];
+        } catch (\RuntimeException $failure) {
+            wp_die(esc_html($failure->getMessage()), '', ['response' => 503]);
+        }
+        $matching = static function () use ($entries, $format, $selected, $duplicatesOnly, $bibs): \Generator {
             foreach ($entries as $entry) {
+                $line = $entry['line'];
+                if ($duplicatesOnly && count($bibs[$line['raceId']][RequestOperations::bibKey((string) ($line['bib'] ?? ''))] ?? []) < 2) continue;
                 if ($format === 'all' || isset($selected[$entry['row']->id . ':' . $entry['index']])) yield $entry;
             }
         };

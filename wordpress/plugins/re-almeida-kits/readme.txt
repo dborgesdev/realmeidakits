@@ -1,7 +1,7 @@
 === Re Almeida Kits ===
 Requires at least: 6.7
 Requires PHP: 8.3
-Stable tag: 1.14.5
+Stable tag: 1.15.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -46,6 +46,11 @@ Não cadastre documentos pessoais: somente exigências públicas.
 Textos das condições possuem histórico privado e versão incremental.
 
 == Changelog ==
+
+= 1.15.0 =
+* Lista operacional com baixa em lote, ordenação, prevenção de números de peito duplicados e exportação XLSX com local da retirada.
+* Preserva a modalidade no rascunho, exige contato válido nas novas solicitações, permite reaproveitar identificação e configura tamanhos no Kit Oficial.
+* Inclui o número de peito no PDF do voucher e melhora a operação administrativa em telas estreitas. Mantém o esquema 6.
 
 = 1.14.5 =
 Corrige a recuperação de pedidos no HPOS e a exportação de todos os registros filtrados.

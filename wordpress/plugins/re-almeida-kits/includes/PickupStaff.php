@@ -84,6 +84,9 @@ final class PickupStaff {
         global $pagenow;
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
         if ($pagenow === 'admin.php' && ($_GET['page'] ?? '') === 'rak-pickup' && $method === 'GET') return;
+        if ($pagenow === 'admin.php' && ($_GET['page'] ?? '') === 'rak-pickup' && $method === 'POST' &&
+            !isset($_REQUEST['action']) && is_string($_POST['rak_pickup_submit'] ?? null) &&
+            is_string($_POST['_wpnonce'] ?? null) && wp_verify_nonce($_POST['_wpnonce'], PickupList::ACTION)) return;
         if ($pagenow === 'profile.php' && $method === 'GET') return;
         if ($pagenow === 'profile.php' && $method === 'POST' && ($_POST['action'] ?? '') === 'update' &&
             is_string($_POST['user_id'] ?? null) && $_POST['user_id'] === (string) get_current_user_id()) {
@@ -128,6 +131,10 @@ final class PickupStaff {
 
     public static function export(): void {
         if (!current_user_can(self::EXPORT)) wp_die('Acesso restrito.', '', ['response' => 403]);
+        if (isset($_GET['kit_export'])) {
+            PickupList::export();
+            return;
+        }
         check_admin_referer('rak_pickup_export');
         $race = $_POST['race'] ?? '';
         if (!is_string($race) || !preg_match('/^(?:|[1-9][0-9]{0,17})$/D', $race) || ($race && get_post_type((int) $race) !== 'corrida')) {
@@ -135,7 +142,7 @@ final class PickupStaff {
         }
         $entries = static function () use ($race): \Generator {
             foreach (RequestQueue::entries(RequestQueue::filters(['race' => $race, 'previous' => '1'])) as $entry) {
-                if (in_array($entry['voucher']->state ?? '', ['released', 'used'], true)) yield $entry;
+                if (($entry['voucher']->state ?? '') === 'used' || PickupList::released($entry)) yield $entry;
             }
         };
         RequestExport::send($entries(), false, ['type' => 'conferência', 'race' => $race ?: 'todas'], true);

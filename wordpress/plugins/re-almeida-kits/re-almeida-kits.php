@@ -2,14 +2,14 @@
 /**
  * Plugin Name: Re Almeida Kits
  * Description: Cadastro administrativo e catálogo público de serviços de retirada de kits.
- * Version: 1.14.5
+ * Version: 1.15.0
  * Requires at least: 6.7
  * Requires PHP: 8.3
  * Text Domain: re-almeida-kits
  */
 namespace ReAlmeida\Kits;
 defined('ABSPATH') || exit;
-const VERSION = '1.14.5';
+const VERSION = '1.15.0';
 const SCHEMA_VERSION = 6;
 const CAPABILITY = 'manage_re_almeida_kits';
 const FILE = __FILE__;
@@ -17,7 +17,7 @@ foreach (['Identity', 'Accounts', 'NativeSession', 'AccountAuth', 'DraftInput', 
     require_once __DIR__ . '/includes/' . $class . '.php';
 }
 register_activation_hook(__FILE__, [Migrations::class, 'upgrade']);
-foreach (['VoucherRepository', 'Vouchers', 'VoucherMail', 'VoucherPdf', 'VoucherPickup', 'PickupStaff', 'ActionLinks', 'TransactionalMail', 'NotificationQueue', 'RequestFinance', 'PaymentLifecycle', 'OrderGroups', 'OrderRetention'] as $class) {
+foreach (['VoucherRepository', 'Vouchers', 'VoucherMail', 'VoucherPdf', 'VoucherPickup', 'PickupList', 'PickupStaff', 'ActionLinks', 'TransactionalMail', 'NotificationQueue', 'RequestFinance', 'PaymentLifecycle', 'OrderGroups', 'OrderRetention'] as $class) {
     require_once __DIR__ . '/includes/' . $class . '.php';
 }
 Vouchers::boot();

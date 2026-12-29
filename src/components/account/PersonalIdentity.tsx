@@ -8,14 +8,20 @@ type IdentityStatus = {
   maxBytes: number;
 };
 
-export default function PersonalIdentity() {
+export default function PersonalIdentity({
+  participantId,
+}: {
+  participantId?: number;
+}) {
   const { request } = useAccount();
+  const endpoint =
+    "/account/identity-document" + (participantId ? "/" + participantId : "");
   const [identity, setIdentity] = useState<IdentityStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    request<IdentityStatus>("/account/identity-document")
+    request<IdentityStatus>(endpoint)
       .then((result) => {
         if (active) setIdentity(result);
       })
@@ -25,7 +31,7 @@ export default function PersonalIdentity() {
     return () => {
       active = false;
     };
-  }, [request]);
+  }, [request, endpoint]);
 
   async function upload(file: File) {
     setError("");
@@ -42,13 +48,7 @@ export default function PersonalIdentity() {
     const body = new FormData();
     body.set("file", file);
     try {
-      setIdentity(
-        await request<IdentityStatus>(
-          "/account/identity-document",
-          "POST",
-          body,
-        ),
-      );
+      setIdentity(await request<IdentityStatus>(endpoint, "POST", body));
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -61,12 +61,20 @@ export default function PersonalIdentity() {
   }
 
   return (
-    <section className="panel" aria-busy={busy} id="identificacao">
-      <h2>Meu RG ou CNH</h2>
+    <section
+      className="panel"
+      aria-busy={busy}
+      id={participantId ? undefined : "identificacao"}
+    >
+      {participantId ? (
+        <h4>RG ou CNH do participante</h4>
+      ) : (
+        <h2>Meu RG ou CNH</h2>
+      )}
       <p>
-        Cadastre uma foto do seu RG ou da sua CNH. A identificação pode ser
-        reutilizada em solicitações para o seu CPF. A confirmação de
-        reutilização não dá acesso ao arquivo.
+        Cadastre uma identificação para reutilizar em novas solicitações deste
+        participante. Para atualizar uma inscrição já enviada, use a revisão de
+        documentos em Meus Pedidos.
       </p>
       {identity && (
         <p role="status">

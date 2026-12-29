@@ -53,7 +53,7 @@ export default function PersonForm({
       }),
     ) as Person;
     setSubmitted(person);
-    const invalid = personError(person, owner);
+    const invalid = personError(person, true);
     if (invalid) {
       setError(invalid);
       requestAnimationFrame(() => message.current?.focus());
@@ -82,11 +82,11 @@ export default function PersonForm({
         {fields.map((input) => (
           <label key={input.key}>
             {input.label}
-            {input.key !== "email" || owner ? " (obrigatório)" : " (opcional)"}
+            {" (obrigatório)"}
             <input
               name={input.key}
               type={input.type}
-              required={input.key !== "email" || owner}
+              required
               disabled={busy}
               readOnly={owner && (input.key === "cpf" || input.key === "email")}
               maxLength={

@@ -41,15 +41,16 @@ try {
         if (!$row || !KitOrderRepository::attach($row, $order->get_id())) throw new RuntimeException('Pedido sintético não vinculado.');
     }
     $source = new ReflectionMethod(PersonalDocuments::class, 'source');
-    foreach ($owners as $requester) {
-        if ($source->invoke(null, $cpf, $requester) !== ['owner' => $owners[0], 'token' => $tokens[0]]) {
+    foreach ($owners as $index => $requester) {
+        if ($source->invoke(null, $cpf, $requester, 7) !== ['owner' => $requester, 'token' => $tokens[$index]]) {
             throw new RuntimeException('O histórico próprio deve estar disponível para reutilização sem upload separado.');
         }
     }
     if (PrivateDocumentStore::open($owners[1], $tokens[0]) !== null) throw new RuntimeException('A outra conta abriu o original.');
     PersonalDocuments::rejectSource($owners[0], $tokens[0]);
-    if ($source->invoke(null, $cpf, $owners[1]) !== null) throw new RuntimeException('O rejeitado ou o envio alternativo foi reutilizado.');
-    echo "OK identidade histórica própria e entre contas, isolamento, rejeição e arquivo alternativo\n";
+    if ($source->invoke(null, $cpf, $owners[0], 7) !== null) throw new RuntimeException('O rejeitado ou o arquivo de outra conta foi reutilizado.');
+    if ($source->invoke(null, $cpf, $owners[1], 7) !== ['owner' => $owners[1], 'token' => $tokens[1]]) throw new RuntimeException('A rejeição afetou outro cadastro.');
+    echo "OK identidade histórica própria, isolamento entre contas e rejeição de documento\n";
 } finally {
     foreach ($requests as $id) $wpdb->delete(Accounts::table('requests'), ['id' => $id]);
     foreach ($orders as $order) $order->delete(true);

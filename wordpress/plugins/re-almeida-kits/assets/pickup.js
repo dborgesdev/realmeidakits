@@ -1,6 +1,40 @@
 (() => {
   const panel = document.querySelector('.rak-pickup');
   if (!panel) return;
+  const selection = panel.querySelector('.rak-pickup-selection');
+  const selectAll = selection?.querySelector('[data-kit-all]');
+  if (selectAll) {
+    const checkboxes = [...selection.querySelectorAll('[name="rak_pickup_selected[]"]')];
+    const batch = selection.querySelector('[value="batch"]');
+    const exportSelected = selection.querySelector('[data-kit-export-selected]');
+    const count = selection.querySelector('[data-kit-count]');
+    let submitting = false;
+    function updateSelection() {
+      const selected = checkboxes.filter(checkbox => checkbox.checked).length;
+      selectAll.checked = selected === checkboxes.length;
+      selectAll.indeterminate = selected > 0 && !selectAll.checked;
+      batch.disabled = selected === 0;
+      if (exportSelected) exportSelected.disabled = selected === 0;
+      count.textContent = selected + ' selecionado(s) nesta página';
+      return selected;
+    }
+    selectAll.addEventListener('change', () => {
+      checkboxes.forEach(checkbox => { checkbox.checked = selectAll.checked; });
+    });
+    selection.addEventListener('change', updateSelection);
+    selection.addEventListener('submit', event => {
+      if (event.submitter?.name === 'action') return;
+      const selected = updateSelection();
+      const batchSubmit = event.submitter === batch;
+      const message = batchSubmit ? 'Registrar a retirada de ' + selected + ' kits selecionados?' : 'Registrar a retirada deste kit?';
+      if (submitting || !event.submitter || (batchSubmit && !selected) || !window.confirm(message)) {
+        event.preventDefault();
+        return;
+      }
+      submitting = true;
+    });
+    updateSelection();
+  }
   const status = document.querySelector('#rak-status');
   const results = document.querySelector('#rak-results');
   const video = document.querySelector('#rak-video');
@@ -50,6 +84,7 @@
       card.className = 'rak-voucher-result';
       card.append(text('h2', voucher.participant), text('p', voucher.race + ' · ' + voucher.modality),
         text('p', 'Solicitação ' + voucher.request), text('strong', voucher.label), text('p', voucher.reason));
+      if (voucher.bib) card.append(text('p', 'Número de peito: ' + voucher.bib));
       if (voucher.code) card.append(text('p', 'Código de conferência: ' + voucher.code));
       if (voucher.collectedAt) {
         const details = [new Date(voucher.collectedAt.replace(' ', 'T')).toLocaleString('pt-BR')];

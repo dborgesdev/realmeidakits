@@ -24,8 +24,7 @@ final class VoucherPdf {
         $row = KitOrderRepository::get($id);
         if (!is_user_logged_in() || !$row || (int) $row->owner_id !== get_current_user_id()) return Identity::error('Voucher não encontrado.', 404);
         return Accounts::locked('request_ops_' . $id, static function () use ($row, $index) {
-            Vouchers::syncLocked($row);
-            $voucher = VoucherRepository::get((int) $row->id, $index);
+            $voucher = Vouchers::syncLocked($row, $index)[$index] ?? null;
             if (!$voucher || $voucher->state !== 'released') return Identity::error('Voucher indisponível para retirada.', 409);
             $snapshot = json_decode($row->snapshot, true);
             return self::generate($voucher, RequestOperations::line($row, $snapshot, $index));
@@ -51,6 +50,7 @@ final class VoucherPdf {
             'Participante: ' . $line['participant'], 'Corrida: ' . $line['race']];
         if (!empty($line['raceDate'])) $texts[] = 'Data da corrida: ' . $line['raceDate'];
         $texts[] = 'Modalidade: ' . ($line['modality'] === 'appai' ? 'APPAI' : 'Kit Oficial');
+        if (trim((string) ($line['bib'] ?? '')) !== '') $texts[] = 'Número de peito: ' . $line['bib'];
         if ($location) $texts[] = 'Local de retirada: ' . $location;
         $texts[] = 'Solicitação: ' . $voucher->request_id . ' / Voucher: ' . $voucher->id;
         $texts[] = 'Apresente este voucher para conferência pela equipe autorizada.';

@@ -35,10 +35,35 @@ try {
     $env:RAK_TEST_PLUGIN_ZIP = $previousZip
 }
 
+$frontend = "frontend-hostgator-$version.zip"
+$frontendPath = Join-Path $candidate $frontend
+pnpm build:hostgator
+if ($LASTEXITCODE -ne 0) { throw 'Build HostGator falhou.' }
+$vite = Get-Content -Raw -LiteralPath 'dist/.vite/manifest.json' | ConvertFrom-Json
+$entry = $vite.'index.html'.file
+if (!$entry) { throw 'Entrada ausente no manifesto Vite.' }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path -LiteralPath 'dist').Path, $frontendPath)
+$archive = [IO.Compression.ZipFile]::Open($frontendPath, [IO.Compression.ZipArchiveMode]::Update)
+try {
+    $rules = $archive.GetEntry('.htaccess')
+    if ($rules) { $rules.Delete() }
+    $entries = $archive.Entries.FullName -replace '\\', '/'
+    foreach ($required in @('index.html', '.vite/manifest.json', $entry) + @($vite.'index.html'.css)) {
+        if ($required -and $entries -cnotcontains $required) { throw "Arquivo ausente no frontend: $required" }
+    }
+} finally { $archive.Dispose() }
+$frontendHash = (Get-FileHash -LiteralPath $frontendPath -Algorithm SHA256).Hash.ToLowerInvariant()
+[IO.File]::WriteAllText("$frontendPath.sha256", "$frontendHash  $frontend" + [Environment]::NewLine)
+
 $finalStatus = git status --porcelain
 if ($LASTEXITCODE -ne 0 -or $finalStatus) { throw 'A árvore mudou durante o empacotamento.' }
 $finalCommit = git rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $finalCommit -ne $commit) { throw 'O commit mudou durante o empacotamento.' }
+$finalRemote = git ls-remote --exit-code origin refs/heads/main
+if ($LASTEXITCODE -ne 0 -or $finalRemote -ne "$commit`trefs/heads/main") {
+    throw 'A main remota mudou durante o empacotamento.'
+}
 $checksum = ((Get-Content -Raw -LiteralPath "$zip.sha256") -split '\s+')[0]
 if ($checksum -notmatch '^[0-9a-f]{64}$') { throw 'O checksum do pacote é inválido.' }
 $manifest = [ordered]@{
@@ -52,6 +77,10 @@ $manifest = [ordered]@{
         name = 're-almeida-kits.zip'
         sha256 = $checksum
         destination = '/app/wp-content/plugins/re-almeida-kits/'
+    }, [ordered]@{
+        name = $frontend
+        sha256 = $frontendHash
+        destination = '/'
     })
 } | ConvertTo-Json -Depth 4
 [IO.File]::WriteAllText((Join-Path $candidate 'release.json'), $manifest + "`n")

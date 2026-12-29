@@ -182,6 +182,8 @@ export function normalizeRace(value: unknown, apiUrl?: string): Race {
             }
           : {}),
         shirtEnabled,
+        requireShirtSize:
+          m.id === "oficial" && boolean(m.requireShirtSize ?? false),
         numberEnabled,
         shirtImage: image(m.shirtImage, apiUrl),
         requireRegistration: boolean(m.requireRegistration),

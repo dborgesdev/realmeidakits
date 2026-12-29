@@ -63,7 +63,10 @@ final class Rest {
                 'pickups' => array_map(static fn($pickup) => self::textFields(array_intersect_key($pickup, array_flip(['id', 'label', 'address', 'at', 'guidance', 'modality'])), ['label', 'address', 'guidance']), $forMode($d['pickups'], $id)),
                 'kitTypes' => $id === 'oficial' ? array_map(static fn($kit) => ['id' => $kit['id'], 'label' => self::text($kit['label']), 'additionalCents' => $kit['additionalCents'] ?? 0, 'cardAdditionalCents' => $kit['cardAdditionalCents'] ?? null], $d['kits']) : [],
                 'shirtEnabled' => $id === 'appai' && $d['shirtEnabled'], 'numberEnabled' => $id === 'appai' && $d['numberEnabled'],
-                'sizes' => $id === 'appai' && $d['shirtEnabled'] ? array_map([self::class, 'text'], $d['sizes']) : [],
+                'sizes' => $id === 'oficial'
+                    ? ($d['officialShirtEnabled'] ? array_map([self::class, 'text'], $d['officialSizes']) : [])
+                    : ($d['shirtEnabled'] ? array_map([self::class, 'text'], $d['sizes']) : []),
+                'requireShirtSize' => $id === 'oficial' && $d['officialShirtEnabled'] && $d['officialShirtRequired'],
                 'shirtImage' => $id === 'appai' && $d['shirtEnabled'] ? self::image($d['shirtImageId']) : null,
                 'documents' => [...array_map(static fn($doc) => [
                     'id' => $doc['id'], 'label' => self::text($doc['label']), 'scope' => $doc['scope'], 'modality' => $doc['modality'], 'required' => $doc['required'], 'guidance' => self::text($doc['guidance']),
