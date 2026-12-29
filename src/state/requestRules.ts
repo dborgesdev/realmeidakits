@@ -1,4 +1,9 @@
-import { personError, validCpf, validEmail, validPhone } from "./identityRules.ts";
+import {
+  personError,
+  validCpf,
+  validEmail,
+  validPhone,
+} from "./identityRules.ts";
 import type {
   Draft,
   Person,
@@ -49,6 +54,29 @@ export function optionsReady(item: RaceSelection, race: Race) {
 }
 export function personReady(person: Person) {
   return !personError(person, true);
+}
+export const ADDITIONAL_PICKUP_LIMIT = 500;
+
+export function additionalPickupIssue(item: RaceSelection) {
+  if (item.modality !== "oficial") return;
+  if (item.additionalPickup !== "yes" && item.additionalPickup !== "no") {
+    return "additionalPickup";
+  }
+  const details = item.additionalPickupDetails?.trim() ?? "";
+  if (
+    item.additionalPickup === "yes" &&
+    (!details || details.length > ADDITIONAL_PICKUP_LIMIT)
+  ) {
+    return "additionalPickupDetails";
+  }
+}
+
+export function additionalPickupLabel(
+  item: Pick<RaceSelection, "additionalPickup" | "additionalPickupDetails">,
+) {
+  if (item.additionalPickup === "yes")
+    return "Sim — " + (item.additionalPickupDetails ?? "");
+  return item.additionalPickup === "no" ? "Não" : "Não informado";
 }
 export function configuredDocuments(item: RaceSelection, race: Race) {
   return race.modalities.find((m) => m.id === item.modality)?.documents || [];
@@ -107,7 +135,8 @@ export function participantReady(
         selected.includes(i.raceId) &&
         isAvailable(race) &&
         optionsReady(i, race) &&
-        fieldsReady(i, race)
+        fieldsReady(i, race) &&
+        !additionalPickupIssue(i)
       );
     })
   );

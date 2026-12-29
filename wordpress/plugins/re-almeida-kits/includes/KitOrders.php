@@ -300,7 +300,8 @@ final class KitOrders {
                 'total' => $order->get_total(), 'responsible' => $snapshot['responsible']['name'] ?? '',
                 'lines' => array_map(static function ($line) {
                     return array_intersect_key($line, array_flip(['participant', 'race', 'modality', 'registration',
-                        'kitType', 'size', 'pickup', 'cents', 'paymentPrices', 'documentRequirements', 'distance']));
+                        'kitType', 'size', 'pickup', 'cents', 'paymentPrices', 'documentRequirements', 'distance',
+                        'additionalPickup', 'additionalPickupDetails']));
                 }, $snapshot['lines'] ?? []),
                 'editable' => PaymentLifecycle::cancellable($order) && !PaymentLifecycle::expired($order) &&
                     !empty($snapshot['paymentMethod']) && !empty($snapshot['lines'][0]['paymentPrices']),

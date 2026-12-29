@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { useAccount } from "../../state/AccountContext";
 import { accountUrl } from "../../data/accountClient";
 import { money, type PaymentMethod } from "../../state/pricing";
+import type { RaceSelection } from "../../types/domain";
+import { additionalPickupLabel } from "../../state/requestRules";
 
 type Price = { base: number; extra: number };
 type PaymentQuote = {
@@ -19,7 +21,7 @@ type Review = {
   checkoutUrl: string | null;
   coupon: PaymentQuote | null;
   editable: boolean;
-  lines: {
+  lines: ({
     participant: string;
     race: string;
     modality: string;
@@ -31,7 +33,7 @@ type Review = {
     cents: number;
     paymentPrices?: Record<PaymentMethod, Price | null>;
     documentRequirements?: { id: string; label: string; required: boolean }[];
-  }[];
+  } & Pick<RaceSelection, "additionalPickup" | "additionalPickupDetails">)[];
 };
 
 export default function ExistingOrderReview({ id }: { id: string }) {
@@ -136,9 +138,18 @@ export default function ExistingOrderReview({ id }: { id: string }) {
             return (
               <section className="form-section" key={index}>
                 <h2>{line.participant}</h2>
+                <h3>{line.race}</h3>
+                <p className="order-modality-value">
+                  <strong className="order-modality-badge">
+                    Modalidade:{" "}
+                    {line.modality === "oficial" ? "Kit Oficial" : "Kit APPAI"}
+                  </strong>
+                  <strong>
+                    {money(price ? price.base + price.extra : line.cents)}
+                  </strong>
+                </p>
                 <p>
                   {[
-                    line.race,
                     line.distance,
                     line.kitType,
                     line.size,
@@ -148,15 +159,12 @@ export default function ExistingOrderReview({ id }: { id: string }) {
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
-                <p className="order-modality-value">
-                  <strong>
-                    Modalidade:{" "}
-                    {line.modality === "oficial" ? "Kit Oficial" : "Kit APPAI"}
-                  </strong>
-                  <strong>
-                    {money(price ? price.base + price.extra : line.cents)}
-                  </strong>
-                </p>
+                {line.modality === "oficial" && (
+                  <p className="break-words">
+                    <b>Itens adicionais para retirada:</b>{" "}
+                    {additionalPickupLabel(line)}
+                  </p>
+                )}
                 {!!line.documentRequirements?.length && (
                   <ul>
                     {line.documentRequirements.map((doc) => (

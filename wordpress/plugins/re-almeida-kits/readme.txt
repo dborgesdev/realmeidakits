@@ -1,7 +1,7 @@
 === Re Almeida Kits ===
 Requires at least: 6.7
 Requires PHP: 8.3
-Stable tag: 1.15.0
+Stable tag: 1.16.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -46,6 +46,9 @@ Não cadastre documentos pessoais: somente exigências públicas.
 Textos das condições possuem histórico privado e versão incremental.
 
 == Changelog ==
+
+= 1.16.0 =
+* Destaca a modalidade na revisão, unifica a configuração da camiseta oficial e registra itens adicionais para retirada no Kit Oficial.
 
 = 1.15.0 =
 * Lista operacional com baixa em lote, ordenação, prevenção de números de peito duplicados e exportação XLSX com local da retirada.

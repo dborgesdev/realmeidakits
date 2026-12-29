@@ -22,6 +22,9 @@
 .rak-pickup-table :is(.rak-kit-person,.rak-kit-race,.rak-kit-location) {min-width:145px;}
 .rak-pickup-table :is(.rak-kit-mode,.rak-kit-registration) {min-width:95px;}
 .rak-pickup-table .rak-kit-bib {min-width:70px;}
+.rak-pickup-table .rak-kit-additional {min-width:160px;}
+.rak-pickup-table th.rak-kit-additional {width:180px;}
+.rak-pickup-table td.rak-kit-additional {overflow-wrap:anywhere;}
 .rak-pickup-table :is(.rak-kit-shirt,.rak-kit-distance,.rak-kit-status) {min-width:85px;}
 .rak-pickup-table td {vertical-align:middle;}
 .rak-pickup-table input[type="checkbox"] {width:1.25rem;min-height:1.25rem;vertical-align:middle;}

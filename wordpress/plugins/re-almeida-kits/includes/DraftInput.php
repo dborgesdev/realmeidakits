@@ -146,6 +146,9 @@ final class DraftInput {
                 if (!is_string($value) || strlen($value) > 196608) return Identity::error('Identificação de inscrição inválida.');
                 $choice[$field] = sanitize_text_field($value);
             }
+            $additionalPickup = $mode['id'] === 'oficial' ? AdditionalPickup::clean($item) : [];
+            if (is_wp_error($additionalPickup)) return $additionalPickup;
+            $choice += $additionalPickup;
             $files = $item['documents'] ?? [];
             if (!is_array($files)) return Identity::error('Referências de documentos inválidas.');
             $requirements = array_column(array_filter($mode['documents'], static fn($doc) => $doc['requiresUpload'] !== false), null, 'id');

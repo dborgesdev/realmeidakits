@@ -818,6 +818,18 @@ button.modality-choice:focus-visible {
   gap: 4px 16px;
 }
 
+.order-modality-value .order-modality-badge {
+  display: inline-block;
+  max-width: 100%;
+  padding: 8px 14px;
+  border: 2px solid var(--rak-action);
+  border-radius: 8px;
+  background: #fff3f3;
+  color: var(--rak-ink);
+  font-size: clamp(1rem, 2.2vw, 1.2rem);
+  font-weight: 800;
+}
+
 @media (max-width: 380px) {
   .race-filter button {
     padding-inline: 8px;

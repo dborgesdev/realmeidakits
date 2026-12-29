@@ -90,6 +90,15 @@
       size.firstElementChild.required = show;
       size.firstElementChild.disabled = !show;
     }
+    const details = form.querySelector("[data-additional-pickup-details]");
+    if (details) {
+      form.querySelector("[data-additional-pickup]").hidden = mode !== "oficial";
+      form.elements.additionalPickup.disabled = mode !== "oficial";
+      const show = mode === "oficial" && form.elements.additionalPickup.value === "yes";
+      details.hidden = !show;
+      form.elements.additionalPickupDetails.disabled = !show;
+      form.elements.additionalPickupDetails.required = show;
+    }
   }
 
   async function run(work, report = feedback) {

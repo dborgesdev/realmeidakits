@@ -85,6 +85,8 @@
       card.append(text('h2', voucher.participant), text('p', voucher.race + ' · ' + voucher.modality),
         text('p', 'Solicitação ' + voucher.request), text('strong', voucher.label), text('p', voucher.reason));
       if (voucher.bib) card.append(text('p', 'Número de peito: ' + voucher.bib));
+      if (voucher.shirt) card.append(text('p', 'Camiseta: ' + voucher.shirt));
+      if (voucher.additionalPickup) card.append(text('p', 'Itens adicionais para retirada: ' + voucher.additionalPickup));
       if (voucher.code) card.append(text('p', 'Código de conferência: ' + voucher.code));
       if (voucher.collectedAt) {
         const details = [new Date(voucher.collectedAt.replace(' ', 'T')).toLocaleString('pt-BR')];

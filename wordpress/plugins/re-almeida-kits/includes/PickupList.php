@@ -203,7 +203,8 @@ final class PickupList {
         echo '<div class="rak-pickup-table" role="region" aria-label="Tabela de kits" tabindex="0"><table class="widefat striped"><thead><tr>';
         if ($pending) echo '<th scope="col"><input type="checkbox" data-kit-all aria-label="Selecionar kits desta página"></th>';
         foreach (['person' => 'Participante', 'race' => 'Corrida', 'mode' => 'Modalidade', 'registration' => 'Inscrição / Matrícula',
-            'bib' => 'Nº de peito', 'shirt' => 'Camisa / Chip', 'distance' => 'Quilometragem', 'location' => 'Local da retirada', 'status' => 'Situação'] as $column => $label) {
+            'bib' => 'Nº de peito', 'shirt' => 'Camisa / Chip', 'distance' => 'Quilometragem', 'location' => 'Local da retirada',
+            'additional' => 'Itens adicionais', 'status' => 'Situação'] as $column => $label) {
             printf('<th scope="col" class="rak-kit-%s">%s</th>', esc_attr($column), esc_html($label));
         }
         if ($pending) echo '<th scope="col">Ação</th>';
@@ -216,10 +217,11 @@ final class PickupList {
                 esc_attr('Selecionar ' . $line['participant'] . ' — ' . $line['race']));
             foreach ([$line['participant'], $line['race'], $line['modality'] === 'appai' ? 'APPAI' : 'Kit Oficial',
                 $entry['registration'], $line['bib'] ?? '', RequestExport::shirtOrChip($entry),
-                $line['distance'] ?? $entry['item']['distance'] ?? '', RequestQueue::pickupLocation($entry),
-                $pending ? 'Liberado' : 'Retirado'] as $value) {
+                $line['distance'] ?? $entry['item']['distance'] ?? '', RequestQueue::pickupLocation($entry)] as $value) {
                 printf('<td>%s</td>', esc_html((string) $value !== '' ? $value : '—'));
             }
+            printf('<td class="rak-kit-additional">%s</td><td>%s</td>', esc_html(AdditionalPickup::label($line + $entry['item']) ?? '—'),
+                $pending ? 'Liberado' : 'Retirado');
             if ($pending) printf('<td><button class="button" name="rak_pickup_submit" value="%s">Registrar retirada</button></td>', esc_attr($key));
             echo '</tr>';
         }

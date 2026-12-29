@@ -1,5 +1,6 @@
 import { useCatalog } from "../../state/CatalogContext";
 import type { RaceSelection } from "../../types/domain";
+import { additionalPickupLabel } from "../../state/requestRules";
 import {
   itemPrice,
   type PaymentMethod,
@@ -28,7 +29,7 @@ export default function OrderSummary({
               <div className="w-full">
                 <h3>{race.name}</h3>
                 <p className="order-modality-value">
-                  <strong>
+                  <strong className="order-modality-badge">
                     Modalidade:{" "}
                     {item.modality === "appai" ? "Kit APPAI" : "Kit Oficial"}
                   </strong>
@@ -53,6 +54,12 @@ export default function OrderSummary({
                 )}
                 {item.size && <p>Camiseta: {item.size}</p>}
                 {item.pickup && <p>{item.pickup}</p>}
+                {item.modality === "oficial" && (
+                  <p className="break-words">
+                    <b>Itens adicionais para retirada:</b>{" "}
+                    {additionalPickupLabel(item)}
+                  </p>
+                )}
                 <small>
                   {item.modality === "appai"
                     ? `Matrícula ${item.membership}`
