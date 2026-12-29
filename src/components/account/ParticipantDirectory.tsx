@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAccount } from "../../state/AccountContext";
 import PersonForm, { emptyPerson } from "./PersonForm";
+import PersonalIdentity from "./PersonalIdentity";
 export default function ParticipantDirectory() {
   const { participants, saveParticipant, removeParticipant, participantLimit } =
     useAccount();
@@ -107,6 +108,9 @@ export default function ParticipantDirectory() {
               setEditing(undefined);
             }}
           />
+          {current && (
+            <PersonalIdentity key={current.id} participantId={current.id} />
+          )}
           <button
             type="button"
             className="text-button"

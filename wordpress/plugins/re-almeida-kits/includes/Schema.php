@@ -28,6 +28,9 @@ final class Schema {
             ]],
             ['title' => '5. Kits e camisetas', 'fields' => [
                 'kits' => ['type' => 'rows', 'label' => 'Tipos de Kit Oficial', 'fields' => ['label' => ['type' => 'text', 'label' => 'Nome do kit *', 'required' => true], 'additionalCents' => $price('Adicional no Pix'), 'cardAdditionalCents' => $price('Adicional no cartão')]],
+                'officialShirtEnabled' => ['type' => 'checkbox', 'label' => 'Kit Oficial: solicitar tamanho contratado com a organização', 'when' => 'officialEnabled'],
+                'officialShirtRequired' => ['type' => 'checkbox', 'label' => 'Kit Oficial: exigir a escolha de camiseta', 'when' => 'officialShirtEnabled'],
+                'officialSizes' => ['type' => 'lines', 'label' => 'Kit Oficial: tamanhos e opção sem camiseta', 'choices' => ['PP', 'P', 'M', 'G', 'GG', 'XGG', 'Sem camiseta'], 'default' => [], 'when' => 'officialShirtEnabled'],
                 'shirtEnabled' => ['type' => 'checkbox', 'label' => 'APPAI: camiseta com número de peito', 'when' => 'appaiEnabled'],
                 'numberEnabled' => ['type' => 'checkbox', 'label' => 'APPAI: somente número de peito', 'when' => 'appaiEnabled'],
                 'sizes' => ['type' => 'lines', 'label' => 'Tamanhos disponíveis', 'choices' => ['PP', 'P', 'M', 'G', 'GG', 'XGG'], 'default' => ['PP', 'P', 'M', 'G', 'GG', 'XGG'], 'when' => 'shirtEnabled'],
@@ -49,7 +52,7 @@ final class Schema {
                 ]],
             ]],
             ['title' => '8. Documentos exigidos', 'fields' => [
-                'documents' => ['type' => 'rows', 'label' => 'Exigências adicionais da corrida', 'help' => 'RG ou CNH já é obrigatório para cada participante. Associe comprovantes, autorizações e outras exigências da corrida.', 'fields' => [
+                'documents' => ['type' => 'rows', 'label' => 'Exigências adicionais da corrida', 'help' => 'RG ou CNH já é obrigatório. Para exigir um comprovante de inscrição, use o escopo Específico da corrida e marque Obrigatório e Exige arquivo.', 'fields' => [
                     'label' => ['type' => 'text', 'label' => 'Nome exibido *', 'required' => true], 'modality' => $mode,
                     'scope' => ['type' => 'select', 'label' => 'Escopo', 'options' => ['personal' => 'Pessoal (participante)', 'race' => 'Específico da corrida']],
                     'required' => ['type' => 'checkbox', 'label' => 'Obrigatório'], 'guidance' => ['type' => 'textarea', 'label' => 'Orientações de envio'],
@@ -92,7 +95,7 @@ final class Schema {
         if (!is_array($input)) {
             return new \WP_Error('rak_invalid', 'Configuração inválida.', ['status' => 422]);
         }
-        $input = RacePrices::canonical($input);
+        $input = RacePrices::canonical($input) + ['officialSizes' => []];
         $errors = [];
         $result = [];
         foreach (self::sections() as $section) {
@@ -109,6 +112,9 @@ final class Schema {
         }
         if ($result['appaiEnabled'] && $result['shirtEnabled'] && !$result['sizes']) {
             $errors[] = 'Informe os tamanhos disponíveis para a camiseta.';
+        }
+        if ($result['officialEnabled'] && $result['officialShirtEnabled'] && !$result['officialSizes']) {
+            $errors[] = 'Informe as opções de camiseta disponíveis para o Kit Oficial.';
         }
         foreach (['oficial' => $result['officialEnabled'], 'appai' => $result['appaiEnabled']] as $mode => $enabled) {
             if ($enabled && !array_filter($result['distances'], static fn($row) => in_array($row['modality'], ['both', $mode], true))) {
@@ -139,6 +145,7 @@ final class Schema {
             if (str_contains($message, 'pelo menos uma modalidade')) $paths[] = 'officialEnabled';
             if (str_contains($message, 'opção APPAI')) $paths[] = 'numberEnabled';
             if (str_contains($message, 'tamanhos disponíveis')) $paths[] = 'sizes';
+            if (str_contains($message, 'opções de camiseta disponíveis')) $paths[] = 'officialSizes';
             if (str_contains($message, 'uma distância')) $paths[] = 'distances';
         }
         return $errors ? new \WP_Error('rak_invalid', implode(' ', $errors), ['status' => 422, 'errors' => $errors, 'fields' => array_values(array_unique($paths))]) : $result;

@@ -27,8 +27,9 @@ final class CheckoutInput {
         foreach ($draft['participants'] as $person) {
             $id = $person['directoryId'] ?? 0;
             $registered = $directory[$id] ?? null;
-            $normalized = Identity::person($person['person']);
-            if (!$registered || is_wp_error($normalized) || $person['directoryVersion'] !== $registered['version'] ||
+            $normalized = Identity::person($person['person'], true);
+            if (is_wp_error($normalized)) return $normalized;
+            if (!$registered || $person['directoryVersion'] !== $registered['version'] ||
                 $normalized != $registered['person'] || !$person['items']) {
                 return Identity::error('Salve e selecione o cadastro atual de cada participante.');
             }
@@ -87,6 +88,9 @@ final class CheckoutInput {
     }
 
     private static function amount(array $item, array $mode, ?int $price) {
+        if ($item['modality'] === 'oficial' && !empty($mode['requireShirtSize']) && $item['size'] === '') {
+            return Identity::error('Selecione a opção de camiseta do Kit Oficial.');
+        }
         if ($item['distance'] === '' || ($mode['pickups'] && $item['pickup'] === '')) {
             return Identity::error('Complete as opções de retirada de cada inscrição.');
         }

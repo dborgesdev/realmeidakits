@@ -68,7 +68,10 @@ $availability = static fn(array $entry): string => $entry['status'] === 'open' ?
             </div>
             <form action="/corridas" method="get" id="public-race-filter" class="race-filter" role="group" aria-label="Modalidades da corrida">
                 <?php foreach (['' => 'Todas', 'oficial' => 'Kit Oficial', 'appai' => 'Kit APPAI'] as $id => $label): ?>
-                    <button type="submit" name="modalidade" value="<?= esc_attr($id) ?>" aria-pressed="<?= $filter === $id ? 'true' : 'false' ?>"><?= esc_html($label) ?></button>
+                    <button class="modality-choice" type="submit" name="modalidade" value="<?= esc_attr($id) ?>" aria-pressed="<?= $filter === $id ? 'true' : 'false' ?>">
+                        <span><?= esc_html($label) ?></span>
+                        <span class="modality-choice-status" aria-hidden="true"><span class="modality-choice-check">✓</span> Selecionado</span>
+                    </button>
                 <?php endforeach; ?>
             </form>
             <?php $matches = !$filter ? $catalog : array_filter($catalog, static fn($entry) => in_array($filter, array_column($entry['modalities'] ?? [], 'id'), true)); ?>

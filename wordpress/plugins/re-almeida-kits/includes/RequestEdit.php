@@ -35,6 +35,7 @@ final class RequestEdit {
         } else {
             $fields['registration'] = ['Número de inscrição', null, $mode['requireRegistration']];
             $fields['kitType'] = ['Opção do Kit Oficial', $labels($kits), (bool) $kits];
+            $fields['size'] = ['Tamanho contratado com a organização', $labels($mode['sizes']), false];
         }
         return $fields;
     }
@@ -60,7 +61,7 @@ final class RequestEdit {
         if ($version !== $state['version']) return Identity::error('Outra pessoa editou esta solicitação. Reabra a edição.', 409);
         $line = array_replace($original, $state['lines'][$index] ?? []);
         [$oldPerson, $oldItem] = RequestQueue::item($snapshot, $line);
-        $person = Identity::person(array_intersect_key($input, self::PERSON));
+        $person = Identity::person(array_intersect_key($input, self::PERSON), (bool) is_email($oldPerson['email'] ?? ''));
         if (is_wp_error($person)) return $person;
         $modality = $input['modality'] ?? '';
         $changed = $modality !== $line['modality'];
@@ -73,7 +74,7 @@ final class RequestEdit {
         $item = ['modality' => $modality];
         foreach ($mode ? self::fields($mode, ['kit' => $input[$modality . '_kit'] ?? '']) : [] as $key => [$label, $options, $required]) {
             $value = $input[$modality . '_' . $key] ?? '';
-            if ($key === 'size' && ($input[$modality . '_kit'] ?? '') !== 'camiseta') $value = '';
+            if ($modality === 'appai' && $key === 'size' && ($input[$modality . '_kit'] ?? '') !== 'camiseta') $value = '';
             $historic = !$changed && $value === ($oldChoices[$key] ?? '');
             if (strlen($value) > 196608 || ($required && $value === '') ||
                 (!$historic && $options !== null && $value !== '' && !array_key_exists($value, $options))) {

@@ -95,7 +95,7 @@ final class Accounts {
         }, $rows);
     }
     public static function saveParticipant(int $owner,array $input,int $id=0) {
-        $data=Identity::person($input);if(is_wp_error($data))return $data;
+        $data=Identity::person($input,true);if(is_wp_error($data))return $data;
         return self::locked('participants_'.$owner,static function()use($owner,$data,$id,$input){
             global $wpdb;$table=self::table('participants');
             if($id){$row=$wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE id=%d AND owner_id=%d",$id,$owner));if(!$row)return Identity::error('Participante não encontrado.',404);

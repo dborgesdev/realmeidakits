@@ -24,7 +24,7 @@ export async function persistParticipants(
 ) {
   for (const person of people) {
     const data = normalizePerson(person.person);
-    const error = personError(data);
+    const error = personError(data, true);
     if (error) throw new Error(error);
     const current =
       directory.find((entry) => entry.id === person.directoryId) ??

@@ -161,11 +161,11 @@ export default function DataStep({
           return (
             <label key={input.key}>
               {input.label}
-              {input.key !== "email" ? " (obrigatório)" : " (opcional)"}
+              {" (obrigatório)"}
               <input
                 {...field(id)}
                 type={input.type}
-                required={input.key !== "email"}
+                required
                 readOnly={
                   (input.key === "cpf" &&
                     (source === "self" || source === "saved") &&

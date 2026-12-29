@@ -1,4 +1,4 @@
-import { personError, validCpf, validPhone } from "./identityRules.ts";
+import { personError, validCpf, validEmail, validPhone } from "./identityRules.ts";
 import type {
   Draft,
   Person,
@@ -36,6 +36,7 @@ export function optionsReady(item: RaceSelection, race: Race) {
     options.distances.includes(item.distance) &&
     (!options.pickupLocations.length ||
       options.pickupLocations.includes(item.pickup)) &&
+    (!mode.requireShirtSize || mode.sizes.includes(item.size)) &&
     (item.modality !== "oficial" ||
       !options.kitTypes.length ||
       options.kitTypes.includes(item.kitType)) &&
@@ -47,7 +48,7 @@ export function optionsReady(item: RaceSelection, race: Race) {
   );
 }
 export function personReady(person: Person) {
-  return !personError(person);
+  return !personError(person, true);
 }
 export function configuredDocuments(item: RaceSelection, race: Race) {
   return race.modalities.find((m) => m.id === item.modality)?.documents || [];
@@ -85,7 +86,7 @@ export function responsibleReady(person: Responsible) {
   return (
     person.name.trim().length >= 3 &&
     person.name.length <= 80 &&
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(person.email) &&
+    validEmail(person.email) &&
     validPhone(person.phone) &&
     validCpf(person.identifier)
   );

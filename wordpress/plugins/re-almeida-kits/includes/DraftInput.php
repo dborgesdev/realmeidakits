@@ -61,9 +61,9 @@ final class DraftInput {
         $next = max(array_map(static fn($p) => (int) substr($p['id'], 1), $participants)) + 1;
         $preferred = $input['preferredModality'] ?? null;
         $raceModalities = [];
-        foreach ($races as $id => $race) {
+        foreach ($ids as $id) {
             $mode = $input['raceModalities'][$id] ?? null;
-            if ($mode && in_array($mode, array_column($race['modalities'] ?? [], 'id'), true)) {
+            if (in_array($mode, ['appai', 'oficial'], true)) {
                 $raceModalities[$id] = $mode;
             }
         }

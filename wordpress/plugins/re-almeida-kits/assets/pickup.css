@@ -1,8 +1,33 @@
-.rak-pickup {max-width: 880px;}
+.rak-pickup > form:not(.rak-pickup-filters) {max-width: 880px;}
 .rak-pickup form {display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:24px 0;}
 .rak-pickup label {display:grid;gap:8px;flex:1;min-width:0;}
 .rak-pickup input {width:100%;min-height:44px;}
 .rak-pickup .button {min-height:44px;white-space:normal;}
 .rak-pickup video {width:100%;max-width:520px;margin-top:16px;}
+.rak-pickup [hidden] {display:none;}
 .rak-voucher-result {background:white;border:1px solid #757575;padding:20px;margin:16px 0;overflow-wrap:anywhere;}
 .rak-pickup :focus-visible {outline:3px solid #b21620;outline-offset:3px;}
+.rak-pickup-list {border-top:1px solid #c3c4c7;margin-top:24px;padding-top:12px;min-width:0;}
+.rak-pickup .rak-pickup-filters {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));}
+.rak-pickup-filters select {width:100%;max-width:100%;}
+.rak-pickup .rak-pickup-selection {display:block;margin:12px 0;}
+.rak-pickup-actions {display:flex;align-items:end;flex-wrap:wrap;gap:8px;margin-bottom:8px;}
+.rak-pickup-actions label {flex:0 1 230px;}
+.rak-pickup-actions select {width:100%;min-width:0;}
+.rak-pickup-actions [role="status"] {align-self:center;}
+.rak-pickup-filter-actions {display:flex;flex-wrap:wrap;gap:8px;grid-column:1/-1;}
+.rak-pickup-table {max-width:100%;overflow-x:auto;}
+.rak-pickup-table table {min-width:1060px;}
+.rak-pickup-table :is(th,td) {overflow-wrap:normal;}
+.rak-pickup-table :is(.rak-kit-person,.rak-kit-race,.rak-kit-location) {min-width:145px;}
+.rak-pickup-table :is(.rak-kit-mode,.rak-kit-registration) {min-width:95px;}
+.rak-pickup-table .rak-kit-bib {min-width:70px;}
+.rak-pickup-table :is(.rak-kit-shirt,.rak-kit-distance,.rak-kit-status) {min-width:85px;}
+.rak-pickup-table td {vertical-align:middle;}
+.rak-pickup-table input[type="checkbox"] {width:1.25rem;min-height:1.25rem;vertical-align:middle;}
+.rak-pickup-table .button {min-height:32px;white-space:nowrap;}
+@media (max-width: 480px) {
+  .rak-pickup .rak-pickup-filters {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+  .rak-pickup-filters label:first-of-type {grid-column:1/-1;}
+  .rak-pickup-filters label {grid-template-columns:minmax(0,1fr);}
+}

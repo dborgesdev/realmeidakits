@@ -31,22 +31,22 @@ export function isPubliclyListed(
 }
 
 export function makeSelection(race: Race, preferred?: Modality): RaceSelection {
-  const mode =
-    race.modalities.find((m) => m.id === preferred) || race.modalities[0];
-  const options = raceOptions(race, mode.id);
+  const modality = preferred ?? race.modalities[0].id;
+  const mode = race.modalities.find((entry) => entry.id === modality);
+  const options = raceOptions(race, modality);
   return {
     raceId: race.id,
-    modality:
-      race.modalities.find((m) => m.id === preferred)?.id ||
-      race.modalities[0].id,
+    modality,
     distance: "",
     kitType: "",
-    kit: mode.shirtEnabled === false ? "numero" : "camiseta",
+    kit: mode?.shirtEnabled === false ? "numero" : "camiseta",
     size: "",
     membership: "",
     registration: "",
     pickup:
-      options.pickupLocations.length === 1 ? options.pickupLocations[0] : "",
+      mode && options.pickupLocations.length === 1
+        ? options.pickupLocations[0]
+        : "",
     documents: {},
   };
 }

@@ -64,14 +64,17 @@ final class Vouchers {
     }
 
     // Call within the existing request lock when modifying documentation.
-    public static function syncLocked(object $row): array {
+    public static function syncLocked(object $row, ?int $onlyIndex = null): array {
         if ((int) get_option('rak_schema_version') < 5) return [];
         $snapshot = json_decode($row->snapshot, true) ?: [];
         $order = RequestQueue::order($row);
-        if ($order && (int) $order->get_customer_id() !== (int) $row->owner_id) $order = false;
+        if ($order && ((int) $order->get_customer_id() !== (int) $row->owner_id || !get_userdata((int) $row->owner_id))) $order = false;
         RequestFinance::resolved($row,$order);
         $result = [];
-        foreach (RequestOperations::lines($row, $snapshot) as $index => $line) {
+        $lines = $onlyIndex === null ? RequestOperations::lines($row, $snapshot)
+            : [$onlyIndex => RequestOperations::line($row, $snapshot, $onlyIndex)];
+        foreach ($lines as $index => $line) {
+            if (!$line) continue;
             $voucher = VoucherRepository::get((int) $row->id, $index) ?? VoucherRepository::create($row, $line, $index);
             if (!$voucher) { NotificationQueue::alert('voucher:' . $row->id . ':' . $index, 'Falha na emissão de voucher. Conferir banco e migração.', (int) $row->id); continue; }
             if (!$voucher->released_at && $voucher->state === 'blocked' && ($line['pickupStatus'] ?? '') === 'collected') {
@@ -107,8 +110,9 @@ final class Vouchers {
         return Accounts::locked('request_ops_' . $voucher->request_id, static function () use ($voucher) {
             $row = KitOrderRepository::get((int) $voucher->request_id);
             if (!$row) return Identity::error('Voucher não encontrado.', 404);
-            self::syncLocked($row);
-            $current = VoucherRepository::get((int) $row->id, (int) $voucher->line_index);
+            $index = (int) $voucher->line_index;
+            $current = self::syncLocked($row, $index)[$index] ?? null;
+            if ($current && $current->state === 'used') return Identity::error('Retirada já registrada.', 409);
             if (!$current || $current->state !== 'released') return Identity::error('Retirada não autorizada. Consulte novamente a situação.', 409);
             if (!VoucherRepository::transition($current, 'used', 'Retirada concluída.', true)) return Identity::error('Outra operação alterou este voucher. Consulte novamente.', 409);
             return VoucherRepository::get((int) $row->id, (int) $voucher->line_index);

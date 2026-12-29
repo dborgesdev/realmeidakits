@@ -139,7 +139,6 @@ export default function ExistingOrderReview({ id }: { id: string }) {
                 <p>
                   {[
                     line.race,
-                    line.modality === "oficial" ? "Kit Oficial" : "Kit APPAI",
                     line.distance,
                     line.kitType,
                     line.size,
@@ -149,7 +148,11 @@ export default function ExistingOrderReview({ id }: { id: string }) {
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
-                <p>
+                <p className="order-modality-value">
+                  <strong>
+                    Modalidade:{" "}
+                    {line.modality === "oficial" ? "Kit Oficial" : "Kit APPAI"}
+                  </strong>
                   <strong>
                     {money(price ? price.base + price.extra : line.cents)}
                   </strong>

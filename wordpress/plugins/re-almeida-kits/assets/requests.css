@@ -19,10 +19,14 @@
 .rak-pagination { justify-content: space-between; align-items: center; margin-block: 10px; }
 .rak-pagination form, .rak-pagination nav { align-items: center; }
 .rak-pagination select { margin-left: 5px; }
-.rak-table { overflow-x: auto; }
-.rak-table table { min-width: 960px; }
+.rak-table { max-width: 100%; overflow-x: auto; }
+.rak-table table { min-width: 1100px; }
 .rak-table th { font-weight: 600; }
-.rak-table td { vertical-align: top; padding: 7px 6px; overflow-wrap: anywhere; }
+.rak-table td { vertical-align: top; padding: 7px 6px; overflow-wrap: normal; }
+.rak-table th, .rak-table td :is(a,button,small) { overflow-wrap: normal; }
+.rak-table th:is(:nth-last-child(9), :nth-last-child(8), :nth-last-child(5), :nth-last-child(4), :nth-last-child(2)) { min-width: 135px; }
+.rak-table th:is(:nth-last-child(7), :nth-last-child(6), :nth-last-child(3)) { min-width: 84px; }
+.rak-table th:last-child { min-width: 110px; }
 .rak-table small { display: block; color: #50575e; margin-top: 2px; }
 .rak-table details { margin-top: 4px; }
 .rak-table input:not([type="checkbox"]), .rak-table select { max-width: 100%; }
@@ -51,3 +55,14 @@
 .rak-edit fieldset { margin-block: 12px; }
 .rak-edit [hidden] { display: none; }
 .rak-table .button-link { text-align: left; }
+@media (max-width: 782px) {
+  .rak-operations .rak-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rak-operations .rak-controls > label { min-width: 0; max-width: 100%; grid-template-columns: minmax(0, 1fr); }
+  .rak-operations .rak-controls :is(input,select), .rak-operations .rak-edit :is(input,textarea,select) { max-width: 100%; }
+  .rak-operations .rak-controls select { width: 100%; min-width: 0; }
+  .rak-operations .rak-shortcuts .button { white-space: normal; line-height: 1.35; padding-block: 8px; }
+  .rak-operations #rak-detail { width: min(720px, calc(100vw - 24px)); padding: 12px; max-height: 90dvh; }
+  .rak-operations .rak-order-values { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+  .rak-operations .rak-order-values dd { margin-bottom: 6px; }
+  .rak-operations .rak-table :is(.button, .button-link) { min-height: 34px; }
+}

@@ -41,7 +41,7 @@ final class RequestView {
                 'Tamanho da camiseta' => $item['size'] ?? $line['size'] ?? '',
                 'Número de peito' => $line['bib'] ?? '',
                 'Situação da retirada' => RequestOperations::PICKUP[$line['pickupStatus']] ?? '',
-                'Local' => $line['pickup']['label'] ?? $item['pickup'] ?? '', 'Endereço' => $line['pickup']['address'] ?? '',
+                'Local da retirada' => RequestQueue::pickupLocation(['line' => $line, 'item' => $item]), 'Endereço' => $line['pickup']['address'] ?? '',
                 'Data e hora da retirada' => $line['pickup']['at'] ?? '', 'Orientações' => $line['pickup']['guidance'] ?? '',
                 'Retirada confirmada em' => empty($voucher->collected_at) ? '' : get_date_from_gmt($voucher->collected_at, 'd/m/Y H:i:s'),
                 'Retirada confirmada por' => PickupStaff::collectedBy($voucher),
@@ -129,7 +129,7 @@ final class RequestView {
                 }
                 if ($id === $current && $value !== '' && !array_key_exists($value, $options)) $options[$value] = $value;
                 printf('<label%s>%s<select name="%s"%s><option value="">Selecione</option>',
-                    $name === 'size' ? ' data-shirt-size' : '', esc_html($label), esc_attr($id . '_' . $name), $required ? ' required' : '');
+                    $id === 'appai' && $name === 'size' ? ' data-shirt-size' : '', esc_html($label), esc_attr($id . '_' . $name), $required ? ' required' : '');
                 foreach ($options as $key => $text) printf('<option value="%s"%s>%s</option>', esc_attr($key), selected($value, $key, false), esc_html($text));
                 echo '</select></label>';
             }

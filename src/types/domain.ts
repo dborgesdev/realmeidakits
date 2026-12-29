@@ -29,6 +29,7 @@ export type ModalityConfig = {
   kitAdditions?: Record<string, number>;
   cardKitAdditions?: Record<string, number | null>;
   shirtEnabled?: boolean;
+  requireShirtSize?: boolean;
   numberEnabled?: boolean;
   shirtImage?: string;
   requireRegistration?: boolean;

@@ -39,8 +39,40 @@ final class RequestOperations {
         return array_values(array_filter(array_map(static fn($key) => (int) substr($key, strlen($prefix)), $keys)));
     }
 
+    public static function bibAssignments(string $race = ''): array {
+        global $wpdb;
+        $table = Accounts::table('requests');
+        $matches = [];
+        $before = PHP_INT_MAX;
+        do {
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT id, owner_id, snapshot FROM $table WHERE order_id IS NOT NULL AND id<%d ORDER BY id DESC LIMIT 100", $before));
+            if ($rows === null || $wpdb->last_error) throw new \RuntimeException('Não foi possível verificar os números de peito.');
+            if (!$rows) break;
+            $before = (int) end($rows)->id;
+            update_meta_cache('user', array_unique(array_map('intval', array_column($rows, 'owner_id'))));
+            foreach ($rows as $row) {
+                $snapshot = json_decode($row->snapshot, true) ?: [];
+                $operational = self::read($row)['lines'];
+                foreach ($snapshot['lines'] ?? [] as $index => $line) {
+                    $raceId = (string) $line['raceId'];
+                    if ($race !== '' && $raceId !== $race) continue;
+                    $line = array_replace($line, $operational[$index] ?? []);
+                    $number = self::bibKey((string) ($line['bib'] ?? ''));
+                    if ($number !== '') $matches[$raceId][$number][] = ['request' => (int) $row->id, 'line' => (int) $index];
+                }
+            }
+        } while (count($rows) === 100);
+        return $matches;
+    }
+
+    public static function bibKey(string $value): string {
+        $value = trim($value);
+        return ctype_digit($value) ? (ltrim($value, '0') ?: '0') : mb_strtolower($value, 'UTF-8');
+    }
+
     public static function update(object $row, int $index, int $version, array $patch) {
-        return Accounts::locked('request_ops_' . $row->id, static function () use ($row, $index, $version, $patch) {
+        $update = static fn() => Accounts::locked('request_ops_' . $row->id, static function () use ($row, $index, $version, $patch) {
             $snapshot = json_decode($row->snapshot, true);
             $order = RequestQueue::order($row);
             if (!$order || $order->has_status(['cancelled', 'refunded', 'failed']) || (float) $order->get_total_refunded() > 0) {
@@ -53,6 +85,19 @@ final class RequestOperations {
                 return Identity::error('Estado operacional inválido.');
             }
             $previous = array_replace($line, $current['lines'][$index] ?? []);
+            $bib = (string) ($patch['bib'] ?? '');
+            if ($bib !== '' && $bib !== (string) ($previous['bib'] ?? '')) {
+                try {
+                    $race = (string) $line['raceId'];
+                    $assigned = self::bibAssignments($race)[$race][self::bibKey($bib)] ?? [];
+                } catch (\RuntimeException $failure) {
+                    return Identity::error($failure->getMessage(), 503);
+                }
+                foreach ($assigned as $other) {
+                    if ($other['request'] === (int) $row->id && $other['line'] === $index) continue;
+                    return Identity::error(sprintf('O número de peito %s já está atribuído nesta corrida (solicitação %d).', $bib, $other['request']), 409);
+                }
+            }
             if (($patch['documentStatus'] ?? '') === 'pending_documents' && ($previous['documentStatus'] ?? '') !== 'pending_documents' && empty($patch['documentReason'])) return Identity::error('Informe o motivo da pendência para orientar o titular.');
             $voucher = VoucherRepository::get((int) $row->id, $index);
             if ($voucher && $voucher->state === 'used') $previous['pickupStatus'] = 'collected';
@@ -125,5 +170,7 @@ final class RequestOperations {
             NotificationQueue::operations($row, $index, $previous, array_replace($previous, $patch), $current['version']);
             return true;
         });
+        $race = (json_decode($row->snapshot, true)['lines'][$index]['raceId'] ?? '');
+        return ($patch['bib'] ?? '') !== '' && $race !== '' ? Accounts::locked('race_bib_' . $race, $update) : $update();
     }
 }

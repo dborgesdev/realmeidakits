@@ -18,6 +18,7 @@ final class RequestQueue {
             foreach ($person['items'] as $item) {
                 if ((string) $item['raceId'] === (string) $line['raceId']) {
                     $item = array_replace($item, $line['itemEdit'] ?? []);
+                    if (isset($line['modality'])) $item['modality'] = $line['modality'];
                     $item['documents'] = array_filter(array_replace($item['documents'] ?? [], $line['replacementDocuments'] ?? []));
                     return [array_replace($person['person'] ?? [], $line['personEdit'] ?? []), $item];
                 }
@@ -51,10 +52,34 @@ final class RequestQueue {
     public static function filters(array $input): array {
         $result = [];
         foreach (['q', 'race', 'modality', 'documents', 'pickup', 'voucher', 'previous', 'finance_history', 'request',
-            'date_from', 'time_from', 'date_until', 'time_until'] as $key) {
+            'date_from', 'time_from', 'date_until', 'time_until', 'pickup_location'] as $key) {
             $result[$key] = is_string($input[$key] ?? null) ? sanitize_text_field(wp_unslash($input[$key])) : '';
         }
         return $result;
+    }
+
+    public static function pickupLocation(array $entry): string {
+        $pickup = $entry['item']['pickup'] ?? $entry['line']['pickup'] ?? '';
+        return trim((string) (is_array($pickup) ? ($pickup['label'] ?? '') : $pickup));
+    }
+
+    public static function sort(array &$entries, string $sort): void {
+        $name = static fn(string $value): string => mb_strtolower(remove_accents($value, 'pt_BR'), 'UTF-8');
+        $key = static function (array $entry) use ($sort, $name) {
+            return match ($sort) {
+                'name_asc', 'name_desc' => $name($entry['line']['participant']),
+                'bib' => (string) ($entry['line']['bib'] ?? ''),
+                'race' => $name($entry['line']['race']),
+                default => $entry['order']->get_date_created()?->getTimestamp() ?? 0,
+            };
+        };
+        $direction = in_array($sort, ['name_desc', 'date_desc'], true) ? -1 : 1;
+        usort($entries, static function (array $a, array $b) use ($sort, $key, $direction): int {
+            $left = $key($a);
+            $right = $key($b);
+            $comparison = $sort === 'bib' ? strnatcmp($left, $right) : $left <=> $right;
+            return ($direction * $comparison) ?: ([$a['row']->id, $a['index']] <=> [$b['row']->id, $b['index']]);
+        });
     }
 
     public static function period(array $filters): ?array {
@@ -81,6 +106,7 @@ final class RequestQueue {
                 $created >= ($period['until'] ?? PHP_INT_MAX)) return false;
         }
         $line = $entry['line'];
+        if (($filters['pickup_location'] ?? '') !== '' && $filters['pickup_location'] !== self::pickupLocation($entry)) return false;
         if (($filters['request'] ?? '') !== '' && (int) $filters['request'] !== (int) $entry['row']->id) return false;
         if (($filters['previous'] ?? '') !== '1' && self::past($line)) return false;
         if (($filters['voucher'] ?? '') !== '' && $filters['voucher'] !== ($entry['voucher']->state ?? 'blocked')) return false;

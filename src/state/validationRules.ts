@@ -1,5 +1,5 @@
 import { participantSource } from "./participantRules.ts";
-import { validCpf, validPhone } from "./identityRules.ts";
+import { validCpf, validEmail, validPhone } from "./identityRules.ts";
 import type { Draft, Participant, Race } from "../types/domain";
 import {
   personReady,
@@ -65,9 +65,7 @@ export function firstIssue(
       "Informe o nome da pessoa responsável (3 a 80 caracteres).",
     );
   if (stage === "responsavel" && !responsibleReady(draft.responsible)) {
-    const emailInvalid = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
-      draft.responsible.email,
-    );
+    const emailInvalid = !validEmail(draft.responsible.email);
     return issue(
       emailInvalid ? "responsible-email" : "responsible-phone",
       emailInvalid ? "Informe um e-mail válido." : "Informe telefone com DDD.",
@@ -90,8 +88,7 @@ export function firstIssue(
             ? "cpf"
             : !validPhone(p.person.phone)
               ? "phone"
-              : p.person.email &&
-                  !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.person.email)
+              : !validEmail(p.person.email)
                 ? "email"
                 : "birthDate";
         return issue(
@@ -172,8 +169,8 @@ export function firstIssue(
             race.id,
           );
         if (
-          item.modality === "appai" &&
-          item.kit === "camiseta" &&
+          (mode.requireShirtSize ||
+            (item.modality === "appai" && item.kit === "camiseta")) &&
           !mode.sizes.includes(item.size)
         )
           return issue(
