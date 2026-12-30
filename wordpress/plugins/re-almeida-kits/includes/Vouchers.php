@@ -53,7 +53,9 @@ final class Vouchers {
 
     public static function decision($order, array $snapshot, array $line, string $previous): array {
         $paid = RequestQueue::paid($order);
-        $invalid = !$order || $order->has_status(['cancelled', 'refunded', 'failed', 'trash']) || (float) $order->get_total_refunded() > 0 || $order->get_meta('_rak_payment_conflict');
+        $invalid = !$order || $order->has_status(['cancelled', 'refunded', 'failed', 'trash']) || RequestQueue::fullyRefunded($order) || $order->get_meta('_rak_payment_conflict');
+        $cancelled = RequestOperations::cancelled($line, $order);
+        if ($cancelled && $previous !== 'used') return ['invalidated', 'Inscrição cancelada.'];
         $documents = self::documentsApproved($snapshot, $line);
         if ($previous === 'used') return ['used', (!$paid || !$documents || $invalid) ? 'Retirada concluída; alteração posterior exige conferência administrativa.' : 'Retirada concluída.'];
         if ($order && $order->get_meta('_rak_payment_conflict')) return ['invalidated','Pagamento concorrente exige conciliação administrativa no WooCommerce.'];

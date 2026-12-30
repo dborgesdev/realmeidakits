@@ -103,7 +103,7 @@ final class RequestAdmin {
             'Inscrições com retirada pendente' => 0, 'Inscrições retiradas' => 0];
         $period = RequestQueue::period($filters);
         $baseFilters = array_replace(RequestQueue::filters([]), array_intersect_key($filters, array_flip(['previous', 'finance_history', 'request'])));
-        foreach (RequestQueue::entries($baseFilters, $exceptions, $awaiting) as $entry) {
+        foreach (RequestQueue::entries($baseFilters, $exceptions, $awaiting, true) as $entry) {
             $line = $entry['line'];
             $races[$line['raceId']] = $line['race'] . (RequestQueue::past($line) ? ' (Anterior)' : ' (Atual/futura ou sem data)');
             $location = RequestQueue::pickupLocation($entry);
@@ -112,11 +112,12 @@ final class RequestAdmin {
             if ($duplicatesOnly && count($bibs[$line['raceId']][RequestOperations::bibKey((string) ($line['bib'] ?? ''))] ?? []) < 2) continue;
             $requests[$entry['row']->id] = true;
             $orders[$entry['order']->get_id()] = true;
+            $entries[] = $entry;
+            if (RequestOperations::cancelled($line, $entry['order'])) continue;
             $counts['Inscrições aguardando análise'] += (int) ($line['documentStatus'] === 'pending_review');
             $counts['Inscrições com documentos rejeitados'] += (int) ($line['documentStatus'] === 'rejected');
             $counts['Inscrições com retirada pendente'] += (int) ($line['pickupStatus'] !== 'collected');
             $counts['Inscrições retiradas'] += (int) ($line['pickupStatus'] === 'collected');
-            $entries[] = $entry;
         }
         RequestQueue::sort($entries, $sort);
         $total = count($entries);
@@ -206,12 +207,14 @@ final class RequestAdmin {
         $id = (int) $entry['row']->id;
         $index = (int) $entry['index'];
         printf('<tr data-request="%d" data-line="%d" data-version="%d">', $id, $index, $entry['version']);
-        if (!$exceptions) printf('<td><input type="checkbox" form="rak-export" name="selected[]" value="%d:%d" aria-label="%s"></td>', $id, $index, esc_attr('Selecionar ' . $line['participant']));
+        $cancelled = RequestOperations::cancelled($line, $entry['order']);
+        if (!$exceptions && $cancelled) echo '<td></td>';
+        if (!$exceptions && !$cancelled) printf('<td><input type="checkbox" form="rak-export" name="selected[]" value="%d:%d" aria-label="%s"></td>', $id, $index, esc_attr('Selecionar ' . $line['participant']));
         printf('<td><strong><button type="button" class="button-link" data-view>%s</button></strong>%s</td><td>%s<small>%s</small></td><td>%s</td>', esc_html($line['participant']),
             $entry['holder'] && $entry['holder'] !== $line['participant'] ? '<small>Titular: ' . esc_html($entry['holder']) . '</small>' : '',
             esc_html($line['race']), esc_html($line['modality'] === 'appai' ? 'APPAI' : 'Kit Oficial'), esc_html($entry['registration'] !== '' ? $entry['registration'] : '—'));
-        if ($exceptions) {
-            printf('<td>%s</td><td>%s</td><td>%s</td>', esc_html($line['bib'] ?? '—'), esc_html(RequestOperations::DOCUMENTS[$line['documentStatus']]), esc_html(RequestOperations::PICKUP[$line['pickupStatus']]));
+        if ($exceptions || $cancelled) {
+            printf('<td>%s</td><td>%s</td><td>%s</td>', esc_html($line['bib'] ?? '—'), esc_html(RequestOperations::DOCUMENTS[$line['documentStatus']]), esc_html($cancelled ? 'Cancelada' : RequestOperations::PICKUP[$line['pickupStatus']]));
         } else {
             printf('<td><input class="rak-bib" name="bib" aria-label="Número de peito" maxlength="32" value="%s"></td><td>', esc_attr($line['bib'] ?? ''));
             self::select('documentStatus', 'Situação documental', RequestOperations::DOCUMENTS, $line['documentStatus']);
@@ -229,8 +232,8 @@ final class RequestAdmin {
             esc_url($entry['order']->get_edit_order_url()), esc_html($entry['order']->get_order_number()),
             $exceptions ? ' · ' . esc_html(wc_get_order_status_name($entry['order']->get_status())) : '',
             wp_kses_post(wc_price($entry['order']->get_total())), esc_html($entry['order']->get_date_created()?->date_i18n('d/m/Y H:i') ?? '—'));
-        if (RequestEdit::allowed()) echo ' <button type="button" class="button" data-edit>Editar</button>';
-        if (!$exceptions) echo ' <button type="button" class="button button-primary" data-save>Salvar</button>';
+        if (!$cancelled && RequestEdit::allowed()) echo ' <button type="button" class="button" data-edit>Editar</button>';
+        if (!$exceptions && !$cancelled) echo ' <button type="button" class="button button-primary" data-save>Salvar</button>';
         echo '</div>';
         if ($exceptions && RequestFinance::payable($entry['row'], $entry['order'])) printf('<p><a href="%s">Retomar pagamento</a></p>', esc_url($entry['order']->get_checkout_payment_url()));
         echo '</td></tr>';
@@ -299,7 +302,7 @@ final class RequestAdmin {
             RequestView::edit($snapshot, $line);
             wp_send_json_success(['html' => ob_get_clean(), 'version' => $state['version']]);
         }
-        $canReview = !$order->has_status(['cancelled', 'refunded', 'failed']) && (float) $order->get_total_refunded() === 0.0;
+        $canReview = !$order->has_status(['cancelled', 'refunded', 'failed']) && !RequestQueue::fullyRefunded($order);
         Vouchers::sync($row);
         $lines = RequestOperations::lines($row, $snapshot);
         ob_start();
@@ -326,7 +329,7 @@ final class RequestAdmin {
                     esc_html($record['name'] ?? 'Documento protegido'), esc_html($record['uploadedAt'] ?? 'Data de envio indisponível'),
                     esc_url(add_query_arg('inline', '1', $url)), esc_url($url));
                 if (!empty($review['reason'])) printf('<p>Motivo da rejeição: %s</p>', esc_html($review['reason']));
-                if ($canReview) printf('<form data-review data-line="%d"><input type="hidden" name="document" value="%s"><label>Justificativa da rejeição <input name="reason" maxlength="500" value="%s"></label> <button class="button" name="decision" value="approved">Aprovar</button> <button class="button" name="decision" value="rejected">Rejeitar</button></form>',
+                if ($canReview && !RequestOperations::cancelled($line)) printf('<form data-review data-line="%d"><input type="hidden" name="document" value="%s"><label>Justificativa da rejeição <input name="reason" maxlength="500" value="%s"></label> <button class="button" name="decision" value="approved">Aprovar</button> <button class="button" name="decision" value="rejected">Rejeitar</button></form>',
                     $index, esc_attr($id), esc_attr($review['reason'] ?? ''));
             }
             echo '</section>';
@@ -376,6 +379,11 @@ final class RequestAdmin {
     private static function lineHistory(object $row, array $changes): void {
         foreach ($changes as $change) {
             $after = $change['after'];
+            if (($change['type'] ?? '') === 'registration_cancelled') {
+                printf('<p>%s UTC · %s · Inscrição cancelada · %s</p>', esc_html($change['at']),
+                    esc_html(PickupStaff::name($change)), esc_html($change['reason']));
+                continue;
+            }
             if (($change['type'] ?? '') === 'request_edit') {
                 $before = $change['before'];
                 printf('<p>%s UTC · %s · Edição de %s · %s → %s%s</p>', esc_html($change['at']), esc_html(PickupStaff::name($change)),

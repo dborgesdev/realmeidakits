@@ -60,6 +60,7 @@ final class RequestEdit {
         $state = RequestOperations::read($row);
         if ($version !== $state['version']) return Identity::error('Outra pessoa editou esta solicitação. Reabra a edição.', 409);
         $line = array_replace($original, $state['lines'][$index] ?? []);
+        if (RequestOperations::cancelled($line, $order)) return Identity::error('A inscrição está cancelada.', 409);
         [$oldPerson, $oldItem] = RequestQueue::item($snapshot, $line);
         $person = Identity::person(array_intersect_key($input, self::PERSON), (bool) is_email($oldPerson['email'] ?? ''));
         if (is_wp_error($person)) return $person;

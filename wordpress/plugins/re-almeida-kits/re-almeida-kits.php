@@ -2,18 +2,18 @@
 /**
  * Plugin Name: Re Almeida Kits
  * Description: Cadastro administrativo e catálogo público de serviços de retirada de kits.
- * Version: 1.16.0
+ * Version: 1.17.0
  * Requires at least: 6.7
  * Requires PHP: 8.3
  * Text Domain: re-almeida-kits
  */
 namespace ReAlmeida\Kits;
 defined('ABSPATH') || exit;
-const VERSION = '1.16.0';
+const VERSION = '1.17.0';
 const SCHEMA_VERSION = 6;
 const CAPABILITY = 'manage_re_almeida_kits';
 const FILE = __FILE__;
-foreach (['Identity', 'Accounts', 'NativeSession', 'AccountAuth', 'DraftInput', 'RequestDrafts', 'RequestSettings', 'PrivateDocumentStore', 'PersonalDocuments', 'OrderDocuments', 'DraftDocuments', 'CheckoutInput', 'RaceRegistrations', 'KitOrderRepository', 'KitOrders', 'Coupons', 'RequestOperations', 'RequestQueue', 'RequestExport', 'RequestEdit', 'RequestView', 'RequestAdmin', 'AccountPage', 'PublicModels', 'Library', 'PickupLibrary', 'RacePrices', 'Schema', 'Repository', 'Races', 'Duplicate', 'Admin', 'Rest', 'PublicPages', 'Migrations', 'WooCommerce'] as $class) {
+foreach (['Identity', 'Accounts', 'NativeSession', 'AccountAuth', 'DraftInput', 'RequestDrafts', 'RequestSettings', 'PrivateDocumentStore', 'PersonalDocuments', 'OrderDocuments', 'DraftDocuments', 'CheckoutInput', 'RaceRegistrations', 'KitOrderRepository', 'KitOrders', 'Coupons', 'RequestOperations', 'RequestQueue', 'RequestExport', 'RequestEdit', 'RequestView', 'RequestAdmin', 'AccountPage', 'PublicModels', 'Library', 'PickupLibrary', 'RacePrices', 'Schema', 'Repository', 'Races', 'Duplicate', 'Admin', 'Rest', 'PublicPages', 'Migrations', 'WooCommerce', 'OrderItemCancellation'] as $class) {
     require_once __DIR__ . '/includes/' . $class . '.php';
 }
 require_once __DIR__ . '/includes/AdditionalPickup.php';
@@ -52,3 +52,4 @@ RaceRegistrations::boot();
 RequestAdmin::boot();
 NativeSession::boot();
 WooCommerce::boot();
+OrderItemCancellation::boot();

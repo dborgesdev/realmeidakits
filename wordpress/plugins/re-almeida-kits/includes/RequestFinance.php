@@ -79,12 +79,12 @@ final class RequestFinance {
     }
 
     public static function registrationLines(object $row, array $snapshot): array {
-        return array_map(static function (int $index) use ($row, $snapshot): array {
+        return array_values(array_filter(array_map(static function (int $index) use ($row, $snapshot): array {
             $line = RequestOperations::line($row, $snapshot, $index);
             [$person] = RequestQueue::item($snapshot, $line);
             $line['cpf'] = $line['cpf'] ?? $person['cpf'] ?? '';
             return $line;
-        }, array_keys($snapshot['lines'] ?? []));
+        }, array_keys($snapshot['lines'] ?? [])), static fn(array $line): bool => !RequestOperations::cancelled($line)));
     }
     public static function reconcile(int $orderId): void {
         $order = wc_get_order($orderId);

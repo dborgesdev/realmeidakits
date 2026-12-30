@@ -5,7 +5,12 @@ defined('ABSPATH') || exit;
 final class RequestQueue {
     public static function paid($order): bool {
         return $order && $order->has_status(['processing', 'completed']) && $order->is_paid() &&
-            $order->get_date_paid() && (float) $order->get_total_refunded() === 0.0;
+            $order->get_date_paid() && !self::fullyRefunded($order);
+    }
+
+    public static function fullyRefunded($order): bool {
+        $refunded = (float) $order->get_total_refunded();
+        return $order->has_status('refunded') || ($refunded > 0 && $refunded >= (float) $order->get_total());
     }
 
     public static function order(object $row) {
@@ -153,7 +158,7 @@ final class RequestQueue {
         return false;
     }
 
-    public static function entries(array $filters, bool $exceptions = false, bool $awaiting = false): \Generator {
+    public static function entries(array $filters, bool $exceptions = false, bool $awaiting = false, bool $includeCancelled = false): \Generator {
         if (!function_exists('wc_get_orders')) return;
         $period = self::period($filters);
         if ($period === null) return;
@@ -186,6 +191,8 @@ final class RequestQueue {
                     $line = array_replace($original, $operations['lines'][$index] ?? []);
                     if (!$paid && !$order->get_date_paid() && !(float) $order->get_total_refunded() && ($filters['finance_history'] ?? '') !== '1' && !RequestFinance::open($line)) continue;
                     $voucher = $vouchers[$row->id][$index] ?? null;
+                    if (!$includeCancelled && RequestOperations::cancelled($line, $order) &&
+                        ($voucher->state ?? '') !== 'used' && ($line['pickupStatus'] ?? '') !== 'collected') continue;
                     if ($voucher && $voucher->state === 'used') $line['pickupStatus'] = 'collected';
                     [$person, $item] = self::item($snapshot, $line);
                     $holder = $snapshot['responsible']['name'] ?? '';

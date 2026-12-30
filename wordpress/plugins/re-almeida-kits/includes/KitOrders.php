@@ -443,7 +443,7 @@ final class KitOrders {
                     'paid' => RequestQueue::paid($order),
                     'refunded' => $order->get_total_refunded(),
                     'groups' => OrderGroups::groups($row, $order),
-                    'lines' => self::historyLines($row, $snapshot ?: [], RequestQueue::paid($order)),
+                    'lines' => self::historyLines($row, $snapshot ?: [], RequestQueue::paid($order), $order),
                 ];
                 if (count($orders) === 20) { $next = $before; break 2; }
             }
@@ -451,11 +451,12 @@ final class KitOrders {
         return ['enabled' => self::product() !== null, 'orders' => $orders, 'next' => $next];
     }
 
-    private static function historyLines(object $row, array $snapshot, bool $editable): array {
+    private static function historyLines(object $row, array $snapshot, bool $editable, $order = null): array {
         Vouchers::sync($row);
         $lines = RequestOperations::lines($row, $snapshot);
         return array_map(static fn(array $line, int $index) =>
-            OrderDocuments::describe((int) $row->owner_id, $snapshot, $line, $index, $editable) +
+            ['cancelled' => RequestOperations::cancelled($line, $order)] +
+                OrderDocuments::describe((int) $row->owner_id, $snapshot, $line, $index, $editable) +
                 ['voucher' => Vouchers::describe(VoucherRepository::get((int) $row->id, $index))],
             $lines, array_keys($lines));
     }
