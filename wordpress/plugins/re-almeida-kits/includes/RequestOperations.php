@@ -102,6 +102,16 @@ final class RequestOperations {
             $previous = array_replace($line, $current['lines'][$index] ?? []);
             if (self::cancelled($previous, $order)) return Identity::error('A inscrição está cancelada.', 409);
             $bib = (string) ($patch['bib'] ?? '');
+            if (!KitRelease::PHYSICAL_PICKUP && $bib !== (string) ($previous['bib'] ?? '')) {
+                $voucher = VoucherRepository::get((int) $row->id, $index);
+                if (($previous['pickupStatus'] ?? '') === 'collected' || ($voucher->state ?? '') === 'used') {
+                    return Identity::error('O número de uma entrega histórica não pode ser alterado.', 409);
+                }
+                if ($bib === '' && (!empty($previous['kitRelease']) || !empty($voucher->released_at))) {
+                    return Identity::error('Informe um número de peito para o kit já liberado.');
+                }
+                if ($bib !== '' && !KitRelease::validBib($bib)) return Identity::error('Informe um número de peito válido.');
+            }
             if ($bib !== '' && $bib !== (string) ($previous['bib'] ?? '')) {
                 try {
                     $race = (string) $line['raceId'];

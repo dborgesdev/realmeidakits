@@ -62,6 +62,7 @@ final class Vouchers {
         if ($invalid) return ['invalidated', 'Pedido cancelado, estornado ou indisponível.'];
         if (!$paid) return [$previous === 'released' || $previous === 'invalidated' ? 'invalidated' : 'blocked', 'Aguardando confirmação efetiva do pagamento.'];
         if (!$documents) return ['blocked', 'Aguardando aprovação de todos os documentos obrigatórios.'];
+        if (!KitRelease::PHYSICAL_PICKUP && !empty($line['kitReleasePaused'])) return ['blocked', 'Liberação suspensa na Central de Solicitações.'];
         if (!KitRelease::PHYSICAL_PICKUP && $previous !== 'released' &&
             (empty($line['kitRelease']) || empty($line['bib']))) return ['blocked', 'Aguardando liberação do kit pela conferência.'];
         return ['released', 'Pagamento e documentação regulares.'];
