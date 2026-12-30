@@ -219,13 +219,15 @@ final class RequestAdmin {
         if ($exceptions || $cancelled) {
             printf('<td>%s</td><td>%s</td><td>%s</td>', esc_html($line['bib'] ?? '—'), esc_html(RequestOperations::DOCUMENTS[$line['documentStatus']]), esc_html($cancelled ? 'Cancelada' : RequestOperations::PICKUP[$line['pickupStatus']]));
         } else {
-            if (KitRelease::PHYSICAL_PICKUP) printf('<td><input class="rak-bib" name="bib" aria-label="Número de peito" maxlength="32" value="%s"></td><td>', esc_attr($line['bib'] ?? ''));
-            else printf('<td>%s</td><td>', esc_html($line['bib'] ?? '—'));
+            printf('<td><input class="rak-bib" name="bib" aria-label="Número de peito" maxlength="32" value="%s"%s></td><td>',
+                esc_attr($line['bib'] ?? ''), wp_readonly(!KitRelease::PHYSICAL_PICKUP && $line['pickupStatus'] === 'collected', true, false));
             self::select('documentStatus', 'Situação documental', RequestOperations::DOCUMENTS, $line['documentStatus']);
             printf('<details><summary>Motivo da pendência</summary><label>Motivo exibido ao titular<input name="documentReason" maxlength="500" value="%s"></label></details>', esc_attr($line['documentReason'] ?? ''));
             echo '</td><td>';
             if (KitRelease::PHYSICAL_PICKUP) self::select('pickupStatus', 'Situação de retirada', $line['pickupStatus'] === 'collected' ? ['collected' => 'Retirado'] : array_diff_key(RequestOperations::PICKUP, ['collected' => true]), $line['pickupStatus']);
-            else echo esc_html(RequestOperations::PICKUP[$line['pickupStatus']]);
+            elseif ($line['pickupStatus'] === 'collected' || !KitReleaseAdmin::allowed()) echo esc_html(RequestOperations::PICKUP[$line['pickupStatus']]);
+            else self::select('pickupStatus', 'Situação de retirada', array_intersect_key(RequestOperations::PICKUP,
+                ['pending' => true, 'ready' => true]), $line['pickupStatus']);
             echo '</td>';
         }
         $voucher = $entry['voucher'] ?? null;
@@ -266,16 +268,48 @@ final class RequestAdmin {
             'pickupStatus' => in_array($mode, ['approve', 'review'], true) ? $line['pickupStatus'] : self::text($_POST, 'pickupStatus'),
         ];
         if ($mode === 'review') $patch['review'] = ['id' => self::text($_POST, 'document'), 'status' => self::text($_POST, 'decision'), 'reason' => self::text($_POST, 'reason')];
+        $release = false;
         if (!KitRelease::PHYSICAL_PICKUP) {
-            $patch['bib'] = $line['bib'] ?? null;
+            if (!isset($_POST['bib'])) $patch['bib'] = $line['bib'] ?? null;
+            $voucher = VoucherRepository::get((int) $row->id, $index);
+            $pickup = Vouchers::pickupStatus($line, $voucher);
             $patch['pickupStatus'] = $line['pickupStatus'];
+            if ($mode === '' && isset($_POST['pickupStatus'])) {
+                $requested = self::text($_POST, 'pickupStatus');
+                if (!in_array($requested, ['pending', 'ready'], true) || $pickup === 'collected') {
+                    wp_send_json_error('Situação de retirada inválida.', 400);
+                }
+                if ($requested !== $pickup && !KitReleaseAdmin::allowed()) wp_send_json_error('Edição da retirada restrita à administração.', 403);
+                $release = $requested === 'ready' && $pickup !== 'ready';
+                if ($release && self::text($_POST, 'confirmed') !== 'yes') wp_send_json_error('Confirme a liberação do kit.', 400);
+                if ($release && !KitRelease::validBib($bib ?: (string) ($patch['bib'] ?? ''))) {
+                    wp_send_json_error('Informe um número de peito válido antes de liberar.', 400);
+                }
+                if ($requested === 'pending' && $pickup === 'ready') {
+                    $patch['pickupStatus'] = 'pending';
+                    $patch['kitReleasePaused'] = true;
+                }
+            }
         }
         if (strlen($patch['bib'] ?? '') > 32 || strlen($patch['review']['reason'] ?? '') > 500) wp_send_json_error('Texto acima do limite.', 400);
         $result = RequestOperations::update($row, $index, (int) ($_POST['version'] ?? -1), $patch);
         if (is_wp_error($result)) wp_send_json_error($result->get_error_message(), $result->get_error_data()['status']);
+        $releaseMessage = '';
+        if ($release) {
+            $version = RequestOperations::read($row)['version'];
+            $voucher = VoucherRepository::get((int) $row->id, $index);
+            $result = ($voucher->state ?? '') === 'released' ? true
+                : KitReleaseAdmin::manual($row, $index, $snapshot, $version, (string) ($patch['bib'] ?? ''));
+            $releaseMessage = is_wp_error($result) ? 'Alterações salvas. Liberação pendente: ' . $result->get_error_message()
+                : ($result === true ? 'Alterações salvas. Kit liberado.' : 'Alterações salvas. Liberação enfileirada.');
+        }
         $state = RequestOperations::read($row);
         $line = RequestOperations::lines($row, $snapshot)[$index];
-        wp_send_json_success(['version' => $state['version'], 'documentStatus' => $line['documentStatus'], 'pickupStatus' => $line['pickupStatus']]);
+        $voucher = VoucherRepository::get((int) $row->id, $index);
+        wp_send_json_success(['version' => $state['version'], 'documentStatus' => $line['documentStatus'],
+            'pickupStatus' => Vouchers::pickupStatus($line, $voucher), 'releaseMessage' => $releaseMessage,
+            'voucherState' => $voucher->state ?? 'blocked', 'voucherLabel' => Vouchers::STATES[$voucher->state ?? 'blocked'],
+            'voucherReason' => $voucher->reason ?? 'Aguardando processamento.']);
     }
 
     public static function edit(): void {

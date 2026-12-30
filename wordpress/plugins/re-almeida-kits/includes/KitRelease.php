@@ -74,8 +74,30 @@ final class KitRelease {
     private static function reason(object $row, array $snapshot, array $line): string {
         $order = RequestQueue::order($row);
         if (!$order || !get_userdata((int) $row->owner_id) || (int) $order->get_customer_id() !== (int) $row->owner_id) return 'Vínculo com o pedido WooCommerce indisponível ou divergente.';
+        unset($line['kitReleasePaused']);
         [$state, $reason] = Vouchers::decision($order, $snapshot, $line, 'released');
         return $state === 'released' ? '' : $reason;
+    }
+
+    public static function validBib(string $bib): bool {
+        return preg_match('/^[0-9]{1,32}$/D', $bib) && RequestOperations::bibKey($bib) !== '0';
+    }
+
+    public static function manualItem(object $row, int $index, array $snapshot, int $version, string $bib) {
+        $line = RequestOperations::line($row, $snapshot, $index);
+        if (!$line || RequestOperations::read($row)['version'] !== $version || (string) ($line['bib'] ?? '') !== $bib) {
+            return Identity::error('A inscrição foi alterada. Recarregue antes de liberar.', 409);
+        }
+        if (!self::validBib($bib)) return Identity::error('Salve um número de peito válido antes de liberar.');
+        $reason = self::reason($row, $snapshot, $line);
+        if ($reason !== '') return Identity::error($reason);
+        $voucher = VoucherRepository::get((int) $row->id, $index);
+        if (($voucher->state ?? '') === 'used' || ($line['pickupStatus'] ?? '') === 'collected') return Identity::error('Entrega histórica registrada.', 409);
+        if (($voucher->state ?? '') === 'released') return Identity::error('Este kit já está liberado.', 409);
+        $entry = self::entry($row, $snapshot, $index, $line);
+        return ['request' => (int) $row->id, 'index' => $index, 'raceId' => (string) $line['raceId'],
+            'cpf' => $entry['cpf'], 'registration' => $entry['registration'], 'bib' => $bib, 'existing' => $bib,
+            'notify' => empty($line['kitRelease']) && ($voucher->mail_state ?? '') !== 'sent'];
     }
 
     private static function raceKey(string $name): string {
@@ -120,7 +142,7 @@ final class KitRelease {
                 'raceSelection' => $raceId, 'ignored' => !empty($draft['ignored'][$number])];
             $result[$number] = &$item;
             if ($item['ignored']) { unset($item); continue; }
-            $validBib = preg_match('/^[0-9]{1,32}$/D', $bib) && RequestOperations::bibKey($bib) !== '0';
+            $validBib = self::validBib($bib);
             if (!$validBib) {
                 $item['fixBib'] = true;
                 $item['issues'][] = $bib === '' ? 'Número de peito ausente.' : 'Número de peito inválido.';
@@ -246,6 +268,7 @@ final class KitRelease {
                     }
                     $state = RequestOperations::read($row);
                     $patch = ['bib' => $item['bib'], 'kitRelease' => $batch, 'pickupStatus' => 'ready'];
+                    if (!empty($line['kitReleasePaused'])) $patch['kitReleasePaused'] = false;
                     if ($item['notify']) $patch['kitNotice'] = $batch;
                     $state['version']++;
                     $state['lines'][$item['index']] = array_replace($state['lines'][$item['index']] ?? [], $patch);

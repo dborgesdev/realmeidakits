@@ -8,7 +8,7 @@ final class KitReleaseAdmin {
 
     public static function boot(): void {
         add_action('admin_post_' . self::ACTION, [self::class, 'post']);
-        add_action(self::WORKER, [self::class, 'process']);
+        add_action(self::WORKER, [self::class, 'process'], 10, 2);
         add_action(self::ACTION . '_expire', static function (int $user): void {
             $key = self::option($user);
             Accounts::locked($key, static function () use ($key): void {
@@ -18,12 +18,12 @@ final class KitReleaseAdmin {
         });
     }
 
-    private static function allowed(): bool {
+    public static function allowed(): bool {
         return current_user_can('manage_options') && current_user_can(RequestOperations::CAPABILITY) && current_user_can(Vouchers::CAPABILITY);
     }
 
-    private static function option(int $user): string {
-        return 'rak_kit_release_' . $user;
+    private static function option(int $user, bool $manual = false): string {
+        return 'rak_kit_release_' . $user . ($manual ? '_manual' : '');
     }
 
     private static function text(string $key): string {
@@ -155,18 +155,39 @@ final class KitReleaseAdmin {
         return isset($map['race'], $map['cpf'], $map['bib']);
     }
 
-    private static function schedule(int $user): void {
-        if (!wp_next_scheduled(self::WORKER, [$user])) wp_schedule_single_event(time() + 30, self::WORKER, [$user]);
+    public static function manual(object $row, int $index, array $snapshot, int $version, string $bib) {
+        if (!self::allowed() || KitRelease::PHYSICAL_PICKUP) return Identity::error('Liberação restrita à administração.', 403);
+        $user = get_current_user_id();
+        $key = self::option($user, true);
+        $batch = Accounts::locked($key, static function () use ($key, $row, $index, $snapshot, $version, $bib) {
+            if (get_option($key)) return Identity::error('Já existe uma liberação individual em processamento.', 409);
+            $item = KitRelease::manualItem($row, $index, $snapshot, $version, $bib);
+            if (is_wp_error($item)) return $item;
+            $id = wp_generate_uuid4();
+            if (!add_option($key, ['id' => $id, 'pending' => true, 'manual' => true, 'total' => 1,
+                'results' => [], 'items' => [$index => $item]], '', false)) return Identity::error('Não foi possível enfileirar a liberação.', 503);
+            return $id;
+        });
+        if (is_wp_error($batch)) return $batch;
+        self::schedule($user, true);
+        self::process($user, true);
+        $result = get_option(self::ACTION . '_history_' . $batch, [])['results'][$index] ?? null;
+        return is_string($result) ? Identity::error($result) : $result;
     }
 
-    public static function process(int $user): void {
+    private static function schedule(int $user, bool $manual = false): void {
+        $args = $manual ? [$user, true] : [$user];
+        if (!wp_next_scheduled(self::WORKER, $args)) wp_schedule_single_event(time() + 30, self::WORKER, $args);
+    }
+
+    public static function process(int $user, bool $manual = false): void {
         $original = get_current_user_id();
         wp_set_current_user($user);
         try {
             if (!self::allowed()) return;
-            $key = self::option($user);
+            $key = self::option($user, $manual);
             if (empty(get_option($key, [])['pending'])) return;
-            self::schedule($user);
+            self::schedule($user, $manual);
             Accounts::locked($key, static function () use ($key, $user) {
                 $batch = get_option($key, []);
                 if (empty($batch['pending'])) return;
@@ -197,7 +218,7 @@ final class KitReleaseAdmin {
                     if (microtime(true) - $start > 4) return;
                 }
                 $historyKey = self::ACTION . '_history_' . $batch['id'];
-                $summary = ['at' => current_time('mysql'), 'actor' => $user, 'total' => $batch['total'],
+                $summary = ['at' => current_time('mysql'), 'actor' => $user, 'total' => $batch['total'], 'manual' => !empty($batch['manual']),
                     'unchanged' => $batch['total'] - count($batch['items']) - ($batch['held'] ?? 0) - count($batch['ignored'] ?? []),
                     'ignored' => $batch['ignored'] ?? [], 'held' => $batch['held'] ?? 0, 'results' => $batch['results'], 'mail' => $batch['mail'] ?? [],
                     'retry' => array_map(static fn($items) => array_column($items, 'index'), array_filter($groups,
@@ -482,12 +503,12 @@ final class KitReleaseAdmin {
             $entry = get_option($key, []);
             if (!$entry) continue;
             $success = count(array_filter($entry['results'], static fn($result) => $result === true));
-            printf('<details><summary>%s · %d registros · %d liberados · %d sem alterações · %d pendentes · %d ignorados · %d falhas</summary>',
-                esc_html($entry['at']), $entry['total'], $success, $entry['unchanged'], $entry['held'] ?? 0, count($entry['ignored'] ?? []), count($entry['results']) - $success);
+            printf('<details><summary>%s%s · %d registros · %d liberados · %d sem alterações · %d pendentes · %d ignorados · %d falhas</summary>',
+                !empty($entry['manual']) ? 'Liberação manual · ' : '', esc_html($entry['at']), $entry['total'], $success, $entry['unchanged'], $entry['held'] ?? 0, count($entry['ignored'] ?? []), count($entry['results']) - $success);
             if (!empty($entry['ignored'])) printf('<p>Linhas ignoradas: %s</p>', esc_html(implode(', ', $entry['ignored'])));
             printf('<p>Responsável: %s</p>', esc_html(get_userdata($entry['actor'])->display_name ?? ('Usuário ' . $entry['actor'])));
             foreach ($entry['results'] as $row => $result) {
-                if ($result !== true) printf('<p>Linha %d — %s</p>', $row, esc_html($result));
+                if ($result !== true) printf('<p>%s — %s</p>', !empty($entry['manual']) ? 'Inscrição' : 'Linha ' . (int) $row, esc_html($result));
             }
             foreach ($entry['mail'] as $request => $id) {
                 $mail = $id ? $wpdb->get_row($wpdb->prepare("SELECT status,result FROM $table WHERE id=%d", $id)) : null;

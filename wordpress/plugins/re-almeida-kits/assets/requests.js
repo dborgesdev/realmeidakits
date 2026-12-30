@@ -39,7 +39,7 @@
     }
   }
 
-  async function save(row, values) {
+  async function save(row, values, reportResult = false) {
     const result = await request("save", row, values);
     updateVersion(row, result.version);
     const current = [...panel.querySelectorAll("tr[data-request]")].find((candidate) =>
@@ -47,8 +47,18 @@
     const documentStatus = current?.querySelector('[name="documentStatus"]');
     const pickupStatus = current?.querySelector('[name="pickupStatus"]');
     if (documentStatus) documentStatus.value = result.documentStatus;
-    if (pickupStatus) pickupStatus.value = result.pickupStatus;
-    return result.version;
+    if (pickupStatus) {
+      pickupStatus.value = result.pickupStatus;
+      pickupStatus.dataset.saved = result.pickupStatus;
+    }
+    const voucher = current?.querySelector(".rak-voucher");
+    if (voucher) {
+      voucher.dataset.state = result.voucherState;
+      voucher.textContent = result.voucherLabel;
+      const reason = current.querySelector(".rak-voucher + details small");
+      if (reason) reason.textContent = result.voucherReason;
+    }
+    return reportResult ? result : result.version;
   }
 
   async function detail(row, mode = "") {
@@ -161,8 +171,17 @@
         const fields = ["bib", "documentStatus", "pickupStatus", "documentReason"]
           .map((name) => row.querySelector('[name="' + name + '"]'))
           .filter(Boolean);
-        await save(row, Object.fromEntries(fields.map((field) => [field.name, field.value])));
-        return "Alterações salvas.";
+        const values = Object.fromEntries(fields.map((field) => [field.name, field.value]));
+        const pickup = row.querySelector('[name="pickupStatus"]');
+        const savedPickup = pickup?.dataset.saved ?? [...(pickup?.options ?? [])].find((option) => option.defaultSelected)?.value;
+        if (pickup?.value === "ready" && savedPickup !== "ready" && !row.querySelector('option[value="collected"]')) {
+          const bib = values.bib?.trim();
+          if (!bib) return "Informe o número de peito antes de liberar o kit.";
+          if (!window.confirm("Liberar o kit com o número de peito " + bib + "?")) return "Liberação não confirmada.";
+          values.confirmed = "yes";
+        }
+        const result = await save(row, values, true);
+        return result.releaseMessage || "Alterações salvas.";
       });
     }
     if (button.matches("[data-view], [data-edit]")) {
