@@ -8,6 +8,7 @@ final class PickupList {
     private const FILTERS = ['kit_q', 'kit_state', 'kit_race', 'kit_mode', 'kit_distance', 'kit_location'];
 
     public static function released(array $entry): bool {
+        if (!KitRelease::PHYSICAL_PICKUP && empty($entry['line']['bib'])) return false;
         if (($entry['voucher']->state ?? '') !== 'released' || ($entry['line']['pickupStatus'] ?? '') === 'collected') return false;
         $snapshot = json_decode($entry['row']->snapshot, true) ?: [];
         return Vouchers::decision($entry['order'], $snapshot, $entry['line'], 'released')[0] === 'released';
@@ -26,7 +27,7 @@ final class PickupList {
     private static function criteria(array $input): array {
         $criteria = [];
         foreach (self::FILTERS as $key) $criteria[$key] = self::text($key, $input);
-        $criteria['kit_state'] = $criteria['kit_state'] === 'used' ? 'used' : 'released';
+        $criteria['kit_state'] = KitRelease::PHYSICAL_PICKUP && $criteria['kit_state'] === 'used' ? 'used' : 'released';
         return $criteria;
     }
 
@@ -120,7 +121,7 @@ final class PickupList {
 
     public static function render(): void {
         echo '<section class="rak-pickup-list" aria-labelledby="rak-pickup-list-title"><h2 id="rak-pickup-list-title">Kits liberados para retirada</h2>';
-        self::record();
+        if (KitRelease::PHYSICAL_PICKUP) self::record();
         $criteria = self::criteria($_GET);
         $state = $criteria['kit_state'];
         $size = (int) get_user_meta(get_current_user_id(), self::PAGE_SIZE, true);
@@ -153,13 +154,13 @@ final class PickupList {
         self::select('kit_mode', 'Modalidade', ['' => 'Todas', 'oficial' => 'Kit Oficial', 'appai' => 'APPAI'], $criteria['kit_mode']);
         self::select('kit_distance', 'Quilometragem', ['' => 'Todas'] + $distances, $criteria['kit_distance']);
         self::select('kit_location', 'Local da retirada', ['' => 'Todos'] + $locations, $criteria['kit_location']);
-        self::select('kit_state', 'Situação', ['released' => 'Pendentes de retirada', 'used' => 'Retirados'], $state);
+        if (KitRelease::PHYSICAL_PICKUP) self::select('kit_state', 'Situação', ['released' => 'Pendentes de retirada', 'used' => 'Retirados'], $state);
         self::select('kit_sort', 'Ordenar por', $sortOptions, $sort);
         self::select('kit_limit', 'Registros por página', [50 => '50', 100 => '100', 200 => '200'], (string) $size);
         printf('<div class="rak-pickup-filter-actions"><button class="button button-primary">Filtrar</button> <a class="button" href="%s">Limpar filtros</a></div></form>',
             esc_url(PickupStaff::url() . '#rak-pickup-list-title'));
         printf('<p>%d registro(s). Exibindo %d a %d.</p>', $total, $total ? $offset + 1 : 0, $offset + count($entries));
-        self::table($entries, $state === 'released' && (bool) $entries, add_query_arg('kit_page', $page, $url), $criteria);
+        self::table($entries, KitRelease::PHYSICAL_PICKUP && $state === 'released' && (bool) $entries, add_query_arg('kit_page', $page, $url), $criteria);
         if ($pages > 1) {
             echo '<nav aria-label="Páginas dos kits">';
             foreach (['Anterior' => $page - 1, 'Próxima' => $page + 1] as $label => $target) {
@@ -221,7 +222,7 @@ final class PickupList {
                 printf('<td>%s</td>', esc_html((string) $value !== '' ? $value : '—'));
             }
             printf('<td class="rak-kit-additional">%s</td><td>%s</td>', esc_html(AdditionalPickup::label($line + $entry['item']) ?? '—'),
-                $pending ? 'Liberado' : 'Retirado');
+                KitRelease::PHYSICAL_PICKUP ? ($pending ? 'Liberado' : 'Retirado') : 'Kit liberado');
             if ($pending) printf('<td><button class="button" name="rak_pickup_submit" value="%s">Registrar retirada</button></td>', esc_attr($key));
             echo '</tr>';
         }

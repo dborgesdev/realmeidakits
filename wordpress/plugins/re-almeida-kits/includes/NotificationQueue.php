@@ -76,6 +76,26 @@ final class NotificationQueue {
         $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE id=%d", $id));
         if (!$row || $row->status !== 'pending' || (int) $row->attempts >= 5) return;
         $context = json_decode($row->context, true) ?: [];
+        if (!KitRelease::PHYSICAL_PICKUP && (isset($context['voucherLine']) ||
+            str_contains($row->body, 'apresenta vínculo WooCommerce indisponível ou titular divergente') ||
+            in_array($row->subject, ['Número de peito atualizado — Re Almeida Kits', 'Regularize os documentos — Re Almeida Kits',
+                'Solicitação recebida — Re Almeida Kits', 'Pagamento confirmado — Re Almeida Kits'], true))) {
+            $wpdb->update($table, ['status' => 'suppressed', 'result' => 'Comunicação anterior desativada.'], ['id' => $id, 'status' => 'pending']);
+            return;
+        }
+        if (isset($context['kitRelease'])) {
+            $request = KitOrderRepository::get((int) $row->request_id);
+            if ($request && is_wp_error(Vouchers::sync($request))) { wp_schedule_single_event(time() + 60, 'rak_notification_send', [$id]); return; }
+            $order = $request ? RequestQueue::order($request) : null;
+            [$subject, $body] = $order && $order->get_billing_email() === $row->recipient
+                ? KitReleaseAdmin::message($request, $order, $context['lines'], $context['kitRelease']) : ['', ''];
+            if ($body === '') {
+                $wpdb->update($table, ['status' => 'failed', 'result' => 'Inscrições ou destinatário mudaram após a liberação. Confira o pedido.'], ['id' => $id, 'status' => 'pending']);
+                return;
+            }
+            $row->subject = $subject;
+            $row->body = $body;
+        }
         if (isset($context['voucherLine'])) {
             $request = KitOrderRepository::get((int) $row->request_id);
             if (!$request || is_wp_error(Vouchers::sync($request))) return;
@@ -118,6 +138,7 @@ final class NotificationQueue {
         update_option('rak_notification_cursor', count($rows) === 50 ? (int) end($rows)->id : 0, false);
     }
     public static function operations(object $row, int $index, array $before, array $after, int $version): void {
+        if (!KitRelease::PHYSICAL_PICKUP) return;
         $order = RequestQueue::order($row); if (!$order) return;
         $intro = '<p>' . esc_html($after['participant'] . ' · ' . $after['race']) . '</p>';
         $key = 'ops:' . $row->id . ':' . $index . ':' . $version;

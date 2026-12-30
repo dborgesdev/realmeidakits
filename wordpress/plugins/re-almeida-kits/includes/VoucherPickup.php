@@ -11,11 +11,13 @@ final class VoucherPickup {
             $screen = add_menu_page('Conferência de retirada', 'Conferir retirada', Vouchers::CAPABILITY, 'rak-pickup', [self::class, 'render'], 'dashicons-yes-alt', 57);
             add_action('load-' . $screen, static function (): void {
                 wp_enqueue_style('rak-pickup', plugins_url('assets/pickup.css', FILE), [], VERSION);
+                if (!KitRelease::PHYSICAL_PICKUP) return;
                 wp_enqueue_script('rak-jsqr', plugins_url('assets/jsQR.js', FILE), [], '1.4.0', true);
                 wp_enqueue_script('rak-pickup', plugins_url('assets/pickup.js', FILE), ['rak-jsqr'], VERSION, true);
             });
         });
         add_action('rest_api_init', static function (): void {
+            if (!KitRelease::PHYSICAL_PICKUP) return;
             foreach (['lookup', 'confirm', 'search'] as $action) register_rest_route('re-almeida/v1', '/pickup/' . $action, [
                 'methods' => 'POST', 'permission_callback' => [self::class, 'permission'], 'callback' => [self::class, $action],
             ]);
@@ -125,6 +127,7 @@ final class VoucherPickup {
     }
 
     public static function render(): void {
+        if (!KitRelease::PHYSICAL_PICKUP) { KitReleaseAdmin::render(); return; }
         if (!current_user_can(Vouchers::CAPABILITY)) wp_die('Acesso restrito.', '', ['response' => 403]);
         nocache_headers();
         header('Referrer-Policy: no-referrer');

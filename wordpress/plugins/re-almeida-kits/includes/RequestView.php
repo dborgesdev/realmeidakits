@@ -42,7 +42,7 @@ final class RequestView {
                 'Itens adicionais para retirada' => AdditionalPickup::label($line + $item),
                 'Número de peito' => $line['bib'] ?? '',
                 'Situação da inscrição' => RequestOperations::cancelled($line, $order) ? 'Cancelada' : '',
-                'Situação da retirada' => RequestOperations::PICKUP[$line['pickupStatus']] ?? '',
+                'Situação da retirada' => RequestOperations::PICKUP[Vouchers::pickupStatus($line, $voucher)],
                 'Local da retirada' => RequestQueue::pickupLocation(['line' => $line, 'item' => $item]), 'Endereço' => $line['pickup']['address'] ?? '',
                 'Data e hora da retirada' => $line['pickup']['at'] ?? '', 'Orientações' => $line['pickup']['guidance'] ?? '',
                 'Retirada confirmada em' => empty($voucher->collected_at) ? '' : get_date_from_gmt($voucher->collected_at, 'd/m/Y H:i:s'),

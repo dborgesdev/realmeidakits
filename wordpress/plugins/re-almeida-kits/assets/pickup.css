@@ -1,7 +1,7 @@
 .rak-pickup > form:not(.rak-pickup-filters) {max-width: 880px;}
 .rak-pickup form {display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:24px 0;}
 .rak-pickup label {display:grid;gap:8px;flex:1;min-width:0;}
-.rak-pickup input {width:100%;min-height:44px;}
+.rak-pickup input:not([type="checkbox"]):not([type="radio"]) {width:100%;min-height:44px;}
 .rak-pickup .button {min-height:44px;white-space:normal;}
 .rak-pickup video {width:100%;max-width:520px;margin-top:16px;}
 .rak-pickup [hidden] {display:none;}
@@ -34,3 +34,21 @@
   .rak-pickup-filters label:first-of-type {grid-column:1/-1;}
   .rak-pickup-filters label {grid-template-columns:minmax(0,1fr);}
 }
+
+.rak-release-totals {display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px;max-width:780px;}
+.rak-release-totals div {padding:10px 12px;background:#fff;border:1px solid #c3c4c7;}
+.rak-release-totals dd {margin:4px 0 0;font-size:1.4em;font-weight:600;}
+.rak-pickup summary {cursor:pointer;padding-block:4px;}
+.rak-pickup input[type="file"] {max-width:100%;}
+
+.rak-release-issues {overflow-x:auto;max-width:100%;}
+.rak-release-issues table {min-width:680px;}
+.rak-release-issues td,.rak-release-issues th {vertical-align:top;}
+.rak-release-issues :is(td,th) {overflow-wrap:anywhere;}
+.rak-release-issues td:last-child {min-width:112px;}
+.rak-release-issues small {display:block;margin-top:4px;}
+.rak-release-issues details p {margin:5px 0;}
+.rak-release-issues input:not([type="checkbox"]):not([type="radio"]) {min-height:30px;width:100%;}
+.rak-release-pagination,.rak-release-actions {margin:10px 0;}
+.rak-release-actions,.rak-release-actions form {display:flex;flex-wrap:wrap;align-items:center;gap:8px;}
+.rak-release-actions input[type="checkbox"] {margin:0 4px 0 0;vertical-align:middle;}

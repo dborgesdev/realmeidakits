@@ -158,7 +158,10 @@
     const row = button.closest("tr");
     if (button.hasAttribute("data-save")) {
       void run(async () => {
-        await save(row, Object.fromEntries(["bib", "documentStatus", "pickupStatus", "documentReason"].map((name) => [name, row.querySelector('[name="' + name + '"]').value])));
+        const fields = ["bib", "documentStatus", "pickupStatus", "documentReason"]
+          .map((name) => row.querySelector('[name="' + name + '"]'))
+          .filter(Boolean);
+        await save(row, Object.fromEntries(fields.map((field) => [field.name, field.value])));
         return "Alterações salvas.";
       });
     }

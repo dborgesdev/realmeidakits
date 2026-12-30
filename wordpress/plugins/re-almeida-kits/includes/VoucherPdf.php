@@ -51,10 +51,17 @@ final class VoucherPdf {
         if (!empty($line['raceDate'])) $texts[] = 'Data da corrida: ' . $line['raceDate'];
         $texts[] = 'Modalidade: ' . ($line['modality'] === 'appai' ? 'APPAI' : 'Kit Oficial');
         if (trim((string) ($line['bib'] ?? '')) !== '') $texts[] = 'Número de peito: ' . $line['bib'];
+        [$pickupDate, $pickupTime] = KitRelease::pickupDetails($line);
+        if ($pickupDate) $texts[] = 'Data da retirada: ' . $pickupDate;
+        if ($pickupTime) $texts[] = 'Horário da retirada: ' . $pickupTime;
         if ($location) $texts[] = 'Local de retirada: ' . $location;
         $texts[] = 'Solicitação: ' . $voucher->request_id . ' / Voucher: ' . $voucher->id;
-        $texts[] = 'Apresente este voucher para conferência pela equipe autorizada.';
-        $texts[] = 'O QR Code não confirma a retirada automaticamente.';
+        if (KitRelease::PHYSICAL_PICKUP) {
+            $texts[] = 'Apresente este voucher para conferência pela equipe autorizada.';
+            $texts[] = 'O QR Code não confirma a retirada automaticamente.';
+        } else {
+            $texts[] = 'Identifique-se pelo nome ou número de peito no local de retirada.';
+        }
         $y = 668;
         foreach ($texts as $i => $text) {
             $encoded = iconv('UTF-8', 'Windows-1252//TRANSLIT', $text);

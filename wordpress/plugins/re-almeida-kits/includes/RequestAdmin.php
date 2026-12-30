@@ -99,8 +99,10 @@ final class RequestAdmin {
         }
         if (!in_array($perPage, self::PAGE_SIZES, true)) $perPage = self::PAGE_SIZES[0];
         $entries = $races = $locations = $requests = $orders = [];
+        $pendingLabel = KitRelease::PHYSICAL_PICKUP ? 'Inscrições com retirada pendente' : 'Kits aguardando liberação';
+        $readyLabel = KitRelease::PHYSICAL_PICKUP ? 'Inscrições retiradas' : 'Kits liberados';
         $counts = ['Inscrições aguardando análise' => 0, 'Inscrições com documentos rejeitados' => 0,
-            'Inscrições com retirada pendente' => 0, 'Inscrições retiradas' => 0];
+            $pendingLabel => 0, $readyLabel => 0];
         $period = RequestQueue::period($filters);
         $baseFilters = array_replace(RequestQueue::filters([]), array_intersect_key($filters, array_flip(['previous', 'finance_history', 'request'])));
         foreach (RequestQueue::entries($baseFilters, $exceptions, $awaiting, true) as $entry) {
@@ -116,8 +118,8 @@ final class RequestAdmin {
             if (RequestOperations::cancelled($line, $entry['order'])) continue;
             $counts['Inscrições aguardando análise'] += (int) ($line['documentStatus'] === 'pending_review');
             $counts['Inscrições com documentos rejeitados'] += (int) ($line['documentStatus'] === 'rejected');
-            $counts['Inscrições com retirada pendente'] += (int) ($line['pickupStatus'] !== 'collected');
-            $counts['Inscrições retiradas'] += (int) ($line['pickupStatus'] === 'collected');
+            $counts[$pendingLabel] += (int) (KitRelease::PHYSICAL_PICKUP ? $line['pickupStatus'] !== 'collected' : $line['pickupStatus'] === 'pending');
+            $counts[$readyLabel] += (int) (KitRelease::PHYSICAL_PICKUP ? $line['pickupStatus'] === 'collected' : $line['pickupStatus'] === 'ready');
         }
         RequestQueue::sort($entries, $sort);
         $total = count($entries);
@@ -130,7 +132,7 @@ final class RequestAdmin {
             esc_url(admin_url('admin-ajax.php')), esc_attr(wp_create_nonce(self::NONCE)));
         printf('<nav class="nav-tab-wrapper" aria-label="Visões"><a class="nav-tab%s" href="%s">Pagamentos confirmados</a><a class="nav-tab%s" href="%s">Exceções financeiras</a></nav>',
             $exceptions || $awaiting ? '' : ' nav-tab-active', esc_url(self::url()), $exceptions ? ' nav-tab-active' : '', esc_url(self::url(['view' => 'exceptions'])));
-        printf('<nav class="rak-shortcuts" aria-label="Acessos operacionais"><a class="button" href="%s">Analisar documentos antes do pagamento</a><a class="button" href="%s">Conferir vouchers e registrar retirada</a>', esc_url(self::url(['view' => 'awaiting'])), esc_url(admin_url('admin.php?page=rak-pickup')));
+        printf('<nav class="rak-shortcuts" aria-label="Acessos operacionais"><a class="button" href="%s">Analisar documentos antes do pagamento</a><a class="button" href="%s">%s</a>', esc_url(self::url(['view' => 'awaiting'])), esc_url(admin_url('admin.php?page=rak-pickup')), KitRelease::PHYSICAL_PICKUP ? 'Conferir vouchers e registrar retirada' : 'Conferir e liberar kits');
         if (Coupons::allowed()) printf('<a class="button" href="%s">Cupons de desconto</a>', esc_url(Coupons::url()));
         echo '</nav>';
         NotificationQueue::renderIssues();
@@ -176,8 +178,9 @@ final class RequestAdmin {
             echo '<fieldset><legend>Exportação</legend><div class="rak-controls"><button class="button" name="format" value="all">Exportar filtros (.xlsx)</button><button class="button" name="format" value="selected" data-selection disabled>Exportar selecionados</button></div></fieldset>';
             echo '<fieldset><legend>Operações em lote</legend><div class="rak-controls"><button class="button" name="format" value="files" data-selection disabled>Baixar anexos selecionados (.zip)</button>';
             echo '<button type="button" class="button" data-batch="approve" data-selection disabled>Aprovar selecionados</button>';
-            self::select('batchPickup', 'Preparação do kit em lote', array_diff_key(RequestOperations::PICKUP, ['collected' => true]), 'pending');
-            echo '<button type="button" class="button" data-batch="pickup" data-selection disabled>Aplicar preparação</button></div></fieldset><span data-selection-count role="status">0 selecionados nesta página</span></form>';
+            if (KitRelease::PHYSICAL_PICKUP) self::select('batchPickup', 'Preparação do kit em lote', array_diff_key(RequestOperations::PICKUP, ['collected' => true]), 'pending');
+            if (KitRelease::PHYSICAL_PICKUP) echo '<button type="button" class="button" data-batch="pickup" data-selection disabled>Aplicar preparação</button>';
+            echo '</div></fieldset><span data-selection-count role="status">0 selecionados nesta página</span></form>';
         }
         echo '<p role="status" id="rak-feedback"></p>';
         self::pagination($args, $page, $pages, $perPage, $total, 'superior');
@@ -216,11 +219,13 @@ final class RequestAdmin {
         if ($exceptions || $cancelled) {
             printf('<td>%s</td><td>%s</td><td>%s</td>', esc_html($line['bib'] ?? '—'), esc_html(RequestOperations::DOCUMENTS[$line['documentStatus']]), esc_html($cancelled ? 'Cancelada' : RequestOperations::PICKUP[$line['pickupStatus']]));
         } else {
-            printf('<td><input class="rak-bib" name="bib" aria-label="Número de peito" maxlength="32" value="%s"></td><td>', esc_attr($line['bib'] ?? ''));
+            if (KitRelease::PHYSICAL_PICKUP) printf('<td><input class="rak-bib" name="bib" aria-label="Número de peito" maxlength="32" value="%s"></td><td>', esc_attr($line['bib'] ?? ''));
+            else printf('<td>%s</td><td>', esc_html($line['bib'] ?? '—'));
             self::select('documentStatus', 'Situação documental', RequestOperations::DOCUMENTS, $line['documentStatus']);
-            printf('<details><summary>Motivo da pendência</summary><label>Motivo enviado ao titular<input name="documentReason" maxlength="500" value="%s"></label></details>', esc_attr($line['documentReason'] ?? ''));
+            printf('<details><summary>Motivo da pendência</summary><label>Motivo exibido ao titular<input name="documentReason" maxlength="500" value="%s"></label></details>', esc_attr($line['documentReason'] ?? ''));
             echo '</td><td>';
-            self::select('pickupStatus', 'Situação de retirada', $line['pickupStatus'] === 'collected' ? ['collected' => 'Retirado'] : array_diff_key(RequestOperations::PICKUP, ['collected' => true]), $line['pickupStatus']);
+            if (KitRelease::PHYSICAL_PICKUP) self::select('pickupStatus', 'Situação de retirada', $line['pickupStatus'] === 'collected' ? ['collected' => 'Retirado'] : array_diff_key(RequestOperations::PICKUP, ['collected' => true]), $line['pickupStatus']);
+            else echo esc_html(RequestOperations::PICKUP[$line['pickupStatus']]);
             echo '</td>';
         }
         $voucher = $entry['voucher'] ?? null;
@@ -261,6 +266,10 @@ final class RequestAdmin {
             'pickupStatus' => in_array($mode, ['approve', 'review'], true) ? $line['pickupStatus'] : self::text($_POST, 'pickupStatus'),
         ];
         if ($mode === 'review') $patch['review'] = ['id' => self::text($_POST, 'document'), 'status' => self::text($_POST, 'decision'), 'reason' => self::text($_POST, 'reason')];
+        if (!KitRelease::PHYSICAL_PICKUP) {
+            $patch['bib'] = $line['bib'] ?? null;
+            $patch['pickupStatus'] = $line['pickupStatus'];
+        }
         if (strlen($patch['bib'] ?? '') > 32 || strlen($patch['review']['reason'] ?? '') > 500) wp_send_json_error('Texto acima do limite.', 400);
         $result = RequestOperations::update($row, $index, (int) ($_POST['version'] ?? -1), $patch);
         if (is_wp_error($result)) wp_send_json_error($result->get_error_message(), $result->get_error_data()['status']);
@@ -340,13 +349,19 @@ final class RequestAdmin {
     private static function voucherHistory(object $row, int $index): void {
         $voucher = VoucherRepository::get((int) $row->id, $index);
         if ($voucher) {
-            if ($voucher->state === 'released') {
+            if (KitRelease::PHYSICAL_PICKUP && $voucher->state === 'released') {
                 printf('<form method="post" action="%s" data-rak-confirm="Reenviar este voucher ao e-mail do titular?"><input type="hidden" name="action" value="rak_voucher_resend"><input type="hidden" name="request" value="%d"><input type="hidden" name="line" value="%d"><input type="hidden" name="operation" value="%s">', esc_url(admin_url('admin-post.php')), $row->id, $index, esc_attr(wp_generate_uuid4()));
                 wp_nonce_field('rak_voucher_resend_' . $row->id . '_' . $index);
                 echo '<label><input type="checkbox" name="confirmed" value="yes" required> Confirmo o reenvio ao titular.</label><button class="button">Reenviar voucher</button></form>';
             }
-            printf('<h4>Voucher %d · %s</h4><p>%s</p><p>Notificação: %s · %d tentativa(s) · %s</p>', $voucher->id, esc_html(Vouchers::STATES[$voucher->state]), esc_html($voucher->reason), esc_html($voucher->mail_state), $voucher->mail_attempts, esc_html($voucher->mail_result));
-            if (in_array($voucher->mail_state, ['failed', 'uncertain'], true)) {
+            printf('<h4>Voucher %d · %s</h4><p>%s</p>', $voucher->id, esc_html(Vouchers::STATES[$voucher->state]), esc_html($voucher->reason));
+            if (!KitRelease::PHYSICAL_PICKUP && !empty(RequestOperations::read($row)['lines'][$index]['kitRelease'])) {
+                printf('<p><a href="%s">Consultar a notificação no histórico de importações</a></p>',
+                    esc_url(PickupStaff::url() . '#rak-release-history'));
+            } else {
+                printf('<p>Notificação: %s · %d tentativa(s) · %s</p>', esc_html($voucher->mail_state), $voucher->mail_attempts, esc_html($voucher->mail_result));
+            }
+            if (KitRelease::PHYSICAL_PICKUP && in_array($voucher->mail_state, ['failed', 'uncertain'], true)) {
                 printf('<form method="post" action="%s"><input type="hidden" name="action" value="rak_voucher_retry"><input type="hidden" name="request" value="%d"><input type="hidden" name="line" value="%d">', esc_url(admin_url('admin-post.php')), $row->id, $index);
                 wp_nonce_field('rak_voucher_retry_' . $row->id . '_' . $index);
                 echo '<p>Confira primeiro no transporte se a mensagem foi entregue. Reenviar uma mensagem já aceita pode duplicar o e-mail.</p><button class="button">Conferi o transporte: tentar envio novamente</button></form>';

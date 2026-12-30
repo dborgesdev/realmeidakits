@@ -76,6 +76,71 @@ final class OrderRetention {
         return is_array($event) && (int) $event['request'] === $request && $event['unpaid'];
     }
 
+    public static function closeReviewed(int $request, bool $apply = false) {
+        if (!defined('WP_CLI') || !WP_CLI || !current_user_can('manage_options') || !current_user_can(RequestOperations::CAPABILITY)) {
+            return Identity::error('Regularização restrita ao administrador pelo WP-CLI.', 403);
+        }
+        $reviewed = [11 => 87, 12 => 89, 13 => 94, 14 => 95, 15 => 109, 16 => 110, 19 => 116];
+        if (!isset($reviewed[$request])) return Identity::error('Solicitação fora da revisão autorizada.');
+        return Accounts::locked('request_ops_' . $request, static function () use ($request, $reviewed, $apply) {
+            $row = KitOrderRepository::get($request);
+            $order = $row ? RequestQueue::order($row) : null;
+            if (!$order || $order->get_id() !== $reviewed[$request] ||
+                (int) $order->get_customer_id() !== (int) $row->owner_id || !get_userdata((int) $row->owner_id) ||
+                (int) $order->get_meta('_rak_request_id') !== $request || self::inPayment($order)) {
+                return Identity::error('O vínculo ou a situação financeira mudou. Confira no WooCommerce.', 409);
+            }
+            $unpaid = $request !== 19;
+            if ($unpaid) {
+                if (!$order->has_status('trash') || !self::discardedUnpaid($order) || $order->get_payment_method() ||
+                    $order->get_transaction_id() || $order->get_meta('_Mercado_Pago_Payment_IDs') ||
+                    (float) $order->get_total_refunded() > 0) return Identity::error('O descarte sem pagamento não pôde ser confirmado.', 409);
+            } else {
+                $confirmedRefund = 0.0;
+                foreach ($order->get_refunds() as $refund) {
+                    if ($refund->get_refunded_payment()) $confirmedRefund += (float) $refund->get_amount();
+                }
+                if (!$order->has_status('refunded') || !$order->get_date_paid() ||
+                    (float) $order->get_total() <= 0 || wc_add_number_precision($confirmedRefund) < wc_add_number_precision((float) $order->get_total())) {
+                    return Identity::error('O reembolso integral confirmado pelo meio de pagamento não consta no pedido.', 409);
+                }
+            }
+            $lines = RequestOperations::lines($row, json_decode($row->snapshot, true) ?: []);
+            if (!$lines) return Identity::error('Solicitação sem inscrições para conferir.', 409);
+            $pending = [];
+            foreach ($lines as $index => $line) {
+                $voucher = VoucherRepository::get($request, $index);
+                if (RequestFinance::open($line) || ($line['pickupStatus'] ?? '') === 'collected' ||
+                    in_array($voucher->state ?? '', ['used', 'released'], true)) {
+                    return Identity::error('Há uma pendência operacional ou voucher. Faça a análise individual.', 409);
+                }
+                if (empty($line['cancelled'])) $pending[] = $index;
+            }
+            $reason = $unpaid ? 'Descarte de pedido sem pagamento confirmado em revisão administrativa.' :
+                'Reembolso integral confirmado em revisão administrativa.';
+            if (!$apply) return ['request' => $request, 'lines' => count($pending), 'reason' => $reason];
+            global $wpdb;
+            $state = RequestOperations::read($row);
+            foreach ($pending as $index) {
+                $state['version']++;
+                $state['lines'][$index]['cancelled'] = true;
+                $state['audit'][] = self::event(['line' => $index, 'type' => 'registration_cancelled', 'reason' => $reason,
+                    'before' => ['cancelled' => false], 'after' => ['cancelled' => true]]);
+            }
+            if ($pending && !update_user_meta((int) $row->owner_id, '_rak_request_ops_' . $request, wp_slash($state))) {
+                return Identity::error('Falha ao registrar o encerramento operacional.', 503);
+            }
+            $option = 'rak_link_issue_' . $request;
+            $issue = get_option($option, []);
+            if (!empty($issue['notification'])) {
+                $wpdb->update(Accounts::table('notifications'), ['status' => 'suppressed', 'result' => $reason],
+                    ['id' => (int) $issue['notification'], 'request_id' => $request, 'status' => 'pending']);
+            }
+            if ($issue) delete_option($option);
+            return ['request' => $request, 'lines' => count($pending), 'reason' => $reason];
+        });
+    }
+
     private static function obligation(object $row, \WC_Order $order): string {
         if (self::inPayment($order)) return 'pagamento em processamento ou conciliação';
         $status = self::status($order);
