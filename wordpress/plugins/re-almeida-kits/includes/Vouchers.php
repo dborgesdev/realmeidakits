@@ -62,6 +62,8 @@ final class Vouchers {
         if ($invalid) return ['invalidated', 'Pedido cancelado, estornado ou indisponível.'];
         if (!$paid) return [$previous === 'released' || $previous === 'invalidated' ? 'invalidated' : 'blocked', 'Aguardando confirmação efetiva do pagamento.'];
         if (!$documents) return ['blocked', 'Aguardando aprovação de todos os documentos obrigatórios.'];
+        if (!KitRelease::PHYSICAL_PICKUP && $previous !== 'released' &&
+            (empty($line['kitRelease']) || empty($line['bib']))) return ['blocked', 'Aguardando liberação do kit pela conferência.'];
         return ['released', 'Pagamento e documentação regulares.'];
     }
 
@@ -70,25 +72,27 @@ final class Vouchers {
         if ((int) get_option('rak_schema_version') < 5) return [];
         $snapshot = json_decode($row->snapshot, true) ?: [];
         $order = RequestQueue::order($row);
-        if ($order && ((int) $order->get_customer_id() !== (int) $row->owner_id || !get_userdata((int) $row->owner_id))) $order = false;
+        if (!RequestQueue::intactLink($row, $order)) $order = false;
         RequestFinance::resolved($row,$order);
         $result = [];
         $lines = $onlyIndex === null ? RequestOperations::lines($row, $snapshot)
             : [$onlyIndex => RequestOperations::line($row, $snapshot, $onlyIndex)];
         foreach ($lines as $index => $line) {
             if (!$line) continue;
-            $voucher = VoucherRepository::get((int) $row->id, $index) ?? VoucherRepository::create($row, $line, $index);
+            $voucher = VoucherRepository::get((int) $row->id, $index);
+            if (!KitRelease::PHYSICAL_PICKUP && !$voucher && empty($line['kitRelease']) && ($line['pickupStatus'] ?? '') !== 'collected') continue;
+            $voucher ??= VoucherRepository::create($row, $line, $index);
             if (!$voucher) { NotificationQueue::alert('voucher:' . $row->id . ':' . $index, 'Falha na emissão de voucher. Conferir banco e migração.', (int) $row->id); continue; }
             if (!$voucher->released_at && $voucher->state === 'blocked' && ($line['pickupStatus'] ?? '') === 'collected') {
                 VoucherRepository::transition($voucher, 'used', 'Retirada registrada antes da implantação dos vouchers; consulte o histórico operacional.');
                 $voucher = VoucherRepository::get((int) $row->id, $index);
             }
-            [$state, $reason] = self::decision($order, $snapshot, $line, $voucher->state);
+            [$state, $reason] = self::decision($order, $snapshot, $line, $voucher->state === 'used' ? 'used' : ($voucher->released_at ? 'released' : $voucher->state));
             if ($state !== $voucher->state || $reason !== $voucher->reason) {
                 if (!VoucherRepository::transition($voucher, $state, $reason)) continue;
                 $voucher = VoucherRepository::get((int) $row->id, $index);
             }
-            if ($voucher->released_at && $voucher->mail_state === 'pending') VoucherMail::schedule((int) $voucher->id);
+            if (KitRelease::PHYSICAL_PICKUP && $voucher->released_at && $voucher->mail_state === 'pending') VoucherMail::schedule((int) $voucher->id);
             $result[$index] = $voucher;
         }
         return $result;
@@ -96,6 +100,12 @@ final class Vouchers {
 
     public static function sync(object $row) {
         return Accounts::locked('request_ops_' . $row->id, static fn() => self::syncLocked($row));
+    }
+
+    public static function pickupStatus(array $line, ?object $voucher): string {
+        if (($voucher->state ?? '') === 'used' || ($line['pickupStatus'] ?? '') === 'collected') return 'collected';
+        if (KitRelease::PHYSICAL_PICKUP) return $line['pickupStatus'] ?? 'pending';
+        return ($voucher->state ?? '') === 'released' && !empty($line['bib']) ? 'ready' : 'pending';
     }
 
     public static function describe(?object $voucher): array {
@@ -108,6 +118,7 @@ final class Vouchers {
     }
 
     public static function confirm(object $voucher) {
+        if (!KitRelease::PHYSICAL_PICKUP) return Identity::error('A conferência física está desativada.', 403);
         if (!current_user_can(self::CAPABILITY)) return Identity::error('Acesso restrito à conferência.', 403);
         return Accounts::locked('request_ops_' . $voucher->request_id, static function () use ($voucher) {
             $row = KitOrderRepository::get((int) $voucher->request_id);

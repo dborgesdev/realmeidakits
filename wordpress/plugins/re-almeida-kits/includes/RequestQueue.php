@@ -131,30 +131,53 @@ final class RequestQueue {
         return is_string($date) && $date !== '' && substr($date, 0, 10) < current_time('Y-m-d');
     }
 
-    private static function intactLink(object $row, $order): bool {
+    public static function intactLink(object $row, $order): bool {
         $id = (int) $row->order_id;
         $request = (int) $row->id;
+        if (!$id) return false;
+        $option = 'rak_link_issue_' . $request;
         if (!$order) {
-            if (OrderRetention::wasDiscardedUnpaid($id, $request)) return false;
+            if (OrderRetention::wasDiscardedUnpaid($id, $request)) { delete_option($option); return false; }
             $kind = 'missing';
             $detail = 'pedido inexistente no WooCommerce';
         } elseif ($order->has_status('trash')) {
-            if (OrderRetention::discardedUnpaid($order)) return false;
+            if (OrderRetention::discardedUnpaid($order) && get_userdata((int) $row->owner_id) &&
+                (int) $order->get_customer_id() === (int) $row->owner_id) {
+                if (get_option($option)) delete_option($option);
+                return false;
+            }
             $kind = 'trashed';
             $detail = 'pedido na lixeira do WooCommerce com histórico ou pendência financeira';
         } elseif (!get_userdata((int) $row->owner_id)) {
             $kind = 'account-missing';
             $detail = 'conta do titular excluída ou ausente no WordPress';
         } elseif ((int) $order->get_customer_id() === (int) $row->owner_id) {
+            if (get_option($option)) delete_option($option);
             return true;
         } elseif (!(int) $order->get_customer_id() && $order->get_meta('_anonymized') === 'yes') {
+            if (get_option($option)) delete_option($option);
             return false;
         } else {
             $kind = 'owner-mismatch';
             $detail = 'titular do pedido divergente do titular da solicitação';
         }
-        NotificationQueue::alert("order-link:$kind:$request:$id",
-            "Solicitação #$request, pedido #$id: $detail. Confira o histórico antes de cobrar ou entregar.", $request, false);
+        $signature = [$kind, $id, (int) $row->owner_id, $order ? (int) $order->get_customer_id() : null];
+        $issue = get_option($option, []);
+        if (($issue['signature'] ?? null) !== $signature || empty($issue['notification'])) {
+            Accounts::locked($option, static function () use ($option, $signature, $request, $id, $detail): void {
+                $current = get_option($option, []);
+                if (($current['signature'] ?? null) !== $signature) {
+                    $current = ['signature' => $signature, 'episode' => wp_generate_uuid4()];
+                    if (!update_option($option, $current, false)) return;
+                }
+                if (!empty($current['notification'])) return;
+                $notified = NotificationQueue::enqueue('link-issue:' . $request . ':' . $current['episode'], $request, get_option('admin_email'),
+                    'Intervenção necessária — Re Almeida Kits',
+                    '<p>' . esc_html("Solicitação #$request, pedido #$id: $detail. Confira o histórico antes de cobrar ou entregar.") . '</p>' .
+                    TransactionalMail::button(admin_url('edit.php?post_type=corrida&page=rak-requests&view=exceptions'), 'Abrir Central Operacional'));
+                if ($notified) update_option($option, $current + ['notification' => $notified], false);
+            });
+        }
         return false;
     }
 
@@ -193,7 +216,7 @@ final class RequestQueue {
                     $voucher = $vouchers[$row->id][$index] ?? null;
                     if (!$includeCancelled && RequestOperations::cancelled($line, $order) &&
                         ($voucher->state ?? '') !== 'used' && ($line['pickupStatus'] ?? '') !== 'collected') continue;
-                    if ($voucher && $voucher->state === 'used') $line['pickupStatus'] = 'collected';
+                    $line['pickupStatus'] = Vouchers::pickupStatus($line, $voucher);
                     [$person, $item] = self::item($snapshot, $line);
                     $holder = $snapshot['responsible']['name'] ?? '';
                     $registration = self::registration($line, $item);

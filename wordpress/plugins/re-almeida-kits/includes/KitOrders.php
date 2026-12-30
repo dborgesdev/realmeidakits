@@ -454,10 +454,12 @@ final class KitOrders {
     private static function historyLines(object $row, array $snapshot, bool $editable, $order = null): array {
         Vouchers::sync($row);
         $lines = RequestOperations::lines($row, $snapshot);
-        return array_map(static fn(array $line, int $index) =>
-            ['cancelled' => RequestOperations::cancelled($line, $order)] +
+        return array_map(static function (array $line, int $index) use ($row, $snapshot, $editable, $order): array {
+            $voucher = VoucherRepository::get((int) $row->id, $index);
+            $line['pickupStatus'] = Vouchers::pickupStatus($line, $voucher);
+            return ['cancelled' => RequestOperations::cancelled($line, $order)] +
                 OrderDocuments::describe((int) $row->owner_id, $snapshot, $line, $index, $editable) +
-                ['voucher' => Vouchers::describe(VoucherRepository::get((int) $row->id, $index))],
-            $lines, array_keys($lines));
+                ['voucher' => Vouchers::describe($voucher)];
+        }, $lines, array_keys($lines));
     }
 }

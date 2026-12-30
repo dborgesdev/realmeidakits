@@ -1,13 +1,14 @@
 === Re Almeida Kits ===
 Requires at least: 6.7
 Requires PHP: 8.3
-Stable tag: 1.17.0
+Stable tag: 1.18.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
 Cadastro de corridas no wp-admin, páginas públicas, API e integração com contas WooCommerce.
 Inclui rascunhos, documentos privados e integração opcional de pedidos com o checkout WooCommerce.
-Vouchers individuais automáticos, PDF/QR local, fila de e-mails e conferência com retirada atômica.
+Conferência XLSX, liberação de kits, vouchers individuais em PDF e fila de e-mails.
+Versão 1.18.0: liberação por planilha e consulta operacional por nome ou número de peito.
 Versão 1.12.1: revisão unificada e cupons nativos no checkout.
 
 Versão 1.12.0: cupons WooCommerce, datas de nascimento reutilizáveis e recuperação de rascunhos.

@@ -1,5 +1,27 @@
 # Re Almeida Kits — projeto e histórico
 
+## Importação de números de peito e liberação de kits
+
+**Plugin 1.18.0 / esquema 6.** Em **Conferir retirada**, envie o XLSX de uma aba devolvido pela organização. O sistema identifica as colunas por cabeçalho e permite mapeamento manual. Corrida, CPF e número de peito são obrigatórios. Matrícula ou inscrição auxilia a conferência. A busca associa CPF válido ao identificador da corrida e usa o título exato normalizado da planilha para resolver a corrida. Confira as linhas, corrija os conflitos no painel ou cancele e envie outra planilha. A numeração é única por corrida e a apresentação conserva os zeros iniciais fornecidos pelo Excel.
+
+A confirmação explícita inicia o processamento em lotes pelo WordPress. O servidor volta a validar a identificação, pagamento, documentos e numeração antes de gravar. O histórico registra falhas por linha e o estado das notificações. A preparação é privada, vinculada ao operador e expira após um dia. O limite por planilha é de mil inscrições e 5 MB. O PHP precisa das extensões ZIP e DOM. Em homologação, confira também o processamento do WP-Cron e a proteção do arquivo temporário pelo PHP.
+
+O kit liberado fica disponível para consulta por nome ou número de peito. O voucher individual pode ser aberto em **Meus pedidos**. O resumo com os vouchers liberados é enfileirado por pedido e destinatário. A fila mantém o registro de aceite pelo transporte, falha conhecida ou resultado incerto. A confirmação financeira continua nas mensagens do WooCommerce. Os avisos ao cliente sobre número de peito e pendência documental saem do fluxo automático. A equipe consulta a documentação na Central e mantém os alertas administrativos pertinentes.
+
+A entrega física acontece mediante identificação pelo nome ou número de peito. A configuração interna `KitRelease::PHYSICAL_PICKUP` mantém desativadas as ações legadas de baixa e câmera. Os registros de entregas e os vouchers históricos são preservados. A atualização não agenda reenvios retroativos. A Central mantém suas exportações e mecanismos documentais e financeiros.
+
+### Conferência de vínculos antigos
+
+Na réplica isolada, a solicitação 19 apresentou reembolso integral de R$ 26,00 registrado pelo meio de pagamento, saldo reembolsável zero e voucher invalidado. As solicitações 11–16 ficaram na lixeira sem pagamento, método, transação ou pendência operacional aberta. O encerramento operacional desses sete casos conserva pedido, status financeiro, documentos, titularidade e histórico. A solicitação 9 tem tentativa Pix registrada e exige conferência no Mercado Pago. A solicitação 8 aponta para o pedido pago 78, que tem cliente WooCommerce zero enquanto a conta WordPress original da solicitação está ausente. O backup identifica essa ruptura do vínculo, mas não registra como ocorreu a alteração.
+
+Execute a revisão na hospedagem somente após a aprovação e a instalação do plugin. No diretório WordPress de `/app`, use WP-CLI com um administrador autorizado. Primeiro confira a simulação, que mostra os casos aptos e o número de inscrições. O método valida novamente o vínculo, o estado WooCommerce e as pendências antes de cada gravação. A segunda execução sobre um caso já encerrado registra zero alterações.
+
+```sh
+wp --user=LOGIN_ADMIN eval 'foreach ([11,12,13,14,15,16,19] as $id) { $r = \ReAlmeida\Kits\OrderRetention::closeReviewed($id); echo wp_json_encode(is_wp_error($r) ? ["id" => $id, "erro" => $r->get_error_message()] : $r) . PHP_EOL; }'
+```
+
+Para aplicar após a conferência, passe `true` como segundo argumento de `closeReviewed` no mesmo comando. O procedimento não executa reembolsos, cobranças, exclusões ou alterações de titularidade. Se uma das condições tiver mudado, revise a respectiva solicitação no WooCommerce. Novos vínculos ausentes ou divergentes continuam sujeitos a alertas. O procedimento não exige restaurar a réplica na hospedagem.
+
 ## Visualização consolidada na Central
 
 Plugin **1.14.4 / esquema 6**. **Visualizar** reúne o pedido completo, a conferência documental e o histórico. Cada participante e corrida tem seus próprios anexos, controles de aprovação e registros operacionais. A análise reutiliza o endpoint da Central, mantém os detalhes abertos e atualiza o estado e a confirmação no diálogo. Ao salvar uma edição administrativa, a listagem é atualizada e os detalhes do mesmo pedido são reabertos. A atualização manual usa somente o ZIP do plugin pelo procedimento abaixo.

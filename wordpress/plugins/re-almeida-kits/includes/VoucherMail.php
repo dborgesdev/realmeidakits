@@ -4,6 +4,7 @@ defined('ABSPATH') || exit;
 
 final class VoucherMail {
     public static function boot(): void {
+        if (!KitRelease::PHYSICAL_PICKUP) return;
         add_action('rak_voucher_mail', [self::class, 'send']);
         add_action('rak_reconcile_vouchers_batch', [Vouchers::class, 'reconcile']);
         add_action('rak_reconcile_vouchers', [self::class, 'recover'], 20);
@@ -18,6 +19,7 @@ final class VoucherMail {
     }
 
     public static function manual(int $request, int $line, string $operation, bool $confirmed) {
+        if (!KitRelease::PHYSICAL_PICKUP) return Identity::error('Use a fila de notificações da liberação.', 409);
         if (!current_user_can(RequestOperations::CAPABILITY)) return Identity::error('Acesso restrito.', 403);
         if (!$confirmed || !wp_is_uuid($operation)) return Identity::error('Confirme o reenvio do voucher.');
         return Accounts::locked('request_ops_' . $request, static function () use ($request, $line, $operation) {
