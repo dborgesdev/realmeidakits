@@ -28,12 +28,11 @@ final class Schema {
             ]],
             ['title' => '5. Kits e camisetas', 'fields' => [
                 'kits' => ['type' => 'rows', 'label' => 'Tipos de Kit Oficial', 'fields' => ['label' => ['type' => 'text', 'label' => 'Nome do kit *', 'required' => true], 'additionalCents' => $price('Adicional no Pix'), 'cardAdditionalCents' => $price('Adicional no cartão')]],
-                'officialShirtEnabled' => ['type' => 'checkbox', 'label' => 'Kit Oficial: solicitar tamanho contratado com a organização', 'when' => 'officialEnabled'],
-                'officialShirtRequired' => ['type' => 'checkbox', 'label' => 'Kit Oficial: exigir a escolha de camiseta', 'when' => 'officialShirtEnabled'],
+                'officialShirtEnabled' => ['type' => 'checkbox', 'label' => 'Solicitar tamanho da camiseta no Kit Oficial', 'when' => 'officialEnabled'],
                 'officialSizes' => ['type' => 'lines', 'label' => 'Kit Oficial: tamanhos e opção sem camiseta', 'choices' => ['PP', 'P', 'M', 'G', 'GG', 'XGG', 'Sem camiseta'], 'default' => [], 'when' => 'officialShirtEnabled'],
                 'shirtEnabled' => ['type' => 'checkbox', 'label' => 'APPAI: camiseta com número de peito', 'when' => 'appaiEnabled'],
                 'numberEnabled' => ['type' => 'checkbox', 'label' => 'APPAI: somente número de peito', 'when' => 'appaiEnabled'],
-                'sizes' => ['type' => 'lines', 'label' => 'Tamanhos disponíveis', 'choices' => ['PP', 'P', 'M', 'G', 'GG', 'XGG'], 'default' => ['PP', 'P', 'M', 'G', 'GG', 'XGG'], 'when' => 'shirtEnabled'],
+                'sizes' => ['type' => 'lines', 'label' => 'APPAI: tamanhos disponíveis', 'choices' => ['PP', 'P', 'M', 'G', 'GG', 'XGG'], 'default' => ['PP', 'P', 'M', 'G', 'GG', 'XGG'], 'when' => 'shirtEnabled'],
                 'shirtImageId' => ['type' => 'image', 'label' => 'Imagem real da camiseta', 'when' => 'shirtEnabled'],
             ]],
             ['title' => '6. Valores', 'fields' => [

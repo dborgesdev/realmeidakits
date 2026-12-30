@@ -66,7 +66,7 @@ final class Rest {
                 'sizes' => $id === 'oficial'
                     ? ($d['officialShirtEnabled'] ? array_map([self::class, 'text'], $d['officialSizes']) : [])
                     : ($d['shirtEnabled'] ? array_map([self::class, 'text'], $d['sizes']) : []),
-                'requireShirtSize' => $id === 'oficial' && $d['officialShirtEnabled'] && $d['officialShirtRequired'],
+                'requireShirtSize' => $id === 'oficial' && $d['officialShirtEnabled'],
                 'shirtImage' => $id === 'appai' && $d['shirtEnabled'] ? self::image($d['shirtImageId']) : null,
                 'documents' => [...array_map(static fn($doc) => [
                     'id' => $doc['id'], 'label' => self::text($doc['label']), 'scope' => $doc['scope'], 'modality' => $doc['modality'], 'required' => $doc['required'], 'guidance' => self::text($doc['guidance']),

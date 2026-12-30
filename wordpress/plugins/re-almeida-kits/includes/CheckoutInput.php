@@ -52,6 +52,8 @@ final class CheckoutInput {
                         $document['label'], $normalized['name'], $race['name']));
                     fclose($file['handle']);
                 }
+                $additionalPickup = $item['modality'] === 'oficial' ? AdditionalPickup::clean($item, true, true) : [];
+                if (is_wp_error($additionalPickup)) return $additionalPickup;
                 $kit = $item['modality'] === 'oficial' ? (array_column($mode['kitTypes'], null, 'label')[$item['kitType']] ?? []) : [];
                 $additional = $kit['additionalCents'] ?? 0;
                 if ($method === 'card') {
@@ -78,7 +80,7 @@ final class CheckoutInput {
                     'documentRequirements' => $mode['documents'],
                     'cents' => $amount, 'documentStatus' => (array) $item['documents'] ? 'pending_review' : 'not_required',
                     'bib' => null, 'pickupStatus' => 'pending',
-                ];
+                ] + $additionalPickup;
             }
         }
         if (count($assigned) !== count($races)) return Identity::error('Atribua cada corrida selecionada a pelo menos um participante.');

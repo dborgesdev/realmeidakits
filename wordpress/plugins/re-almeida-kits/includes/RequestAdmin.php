@@ -273,7 +273,8 @@ final class RequestAdmin {
         [$row, $index, $snapshot] = self::lookup($_POST);
         $input = [];
         foreach ($_POST as $key => $value) {
-            if (is_string($value)) $input[$key] = self::text($_POST, $key);
+            if (is_string($value)) $input[$key] = $key === 'additionalPickupDetails'
+                ? sanitize_textarea_field(wp_unslash($value)) : self::text($_POST, $key);
         }
         $result = RequestEdit::save($row, $index, (int) ($_POST['version'] ?? -1), $input);
         if (is_wp_error($result)) {

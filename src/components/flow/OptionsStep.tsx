@@ -7,6 +7,7 @@ import { money, itemPrice } from "../../state/pricing";
 import type { RaceSelection } from "../../types/domain";
 import { raceOptions } from "../../state/catalogRules";
 import RaceImage from "../RaceImage";
+import AdditionalPickupFields from "./AdditionalPickupFields";
 export default function OptionsStep({
   participantId,
   items,
@@ -301,6 +302,13 @@ export default function OptionsStep({
                       <p>{p.guidance}</p>
                     </div>
                   ))}
+                {item.modality === "oficial" && (
+                  <AdditionalPickupFields
+                    item={item}
+                    participantId={participantId}
+                    onChange={(patch) => updateItem(race.id, patch)}
+                  />
+                )}
                 <p className="item-price" aria-live="polite">
                   {price === null ? "Valor a confirmar" : money(price)}{" "}
                   <small>· total da modalidade e opções</small>

@@ -6,6 +6,7 @@ import {
   responsibleReady,
   requiredDocuments,
   fieldsReady,
+  additionalPickupIssue,
 } from "./requestRules.ts";
 import { conditionVersion } from "./conditionRules.ts";
 import { isAvailable } from "./selectionRules.ts";
@@ -193,6 +194,16 @@ export function firstIssue(
           return issue(
             item.modality === "appai" ? "membership" : "registration",
             `Informe ${item.modality === "appai" ? "a matrícula APPAI" : "o número da inscrição"} para ${race.name}.`,
+            p,
+            race.id,
+          );
+        const additionalIssue = additionalPickupIssue(item);
+        if (additionalIssue)
+          return issue(
+            additionalIssue,
+            additionalIssue === "additionalPickup"
+              ? "Informe se há itens adicionais para retirada."
+              : "Descreva os itens adicionais para retirada em até 500 caracteres.",
             p,
             race.id,
           );

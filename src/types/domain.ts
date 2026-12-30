@@ -74,6 +74,8 @@ export type RaceSelection = {
   membership: string;
   registration: string;
   pickup: string;
+  additionalPickup?: "yes" | "no" | "";
+  additionalPickupDetails?: string;
   documents: Record<string, string>;
 };
 export type Person = {

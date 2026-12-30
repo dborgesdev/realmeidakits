@@ -39,6 +39,7 @@ final class RequestView {
                 'Opção do kit' => ($line['modality'] === 'appai' ? (['camiseta' => 'Camiseta e número', 'numero' => 'Somente número'][$item['kit'] ?? ''] ?? '') :
                     ($item['kitType'] ?? $line['kitType'] ?? '')),
                 'Tamanho da camiseta' => $item['size'] ?? $line['size'] ?? '',
+                'Itens adicionais para retirada' => AdditionalPickup::label($line + $item),
                 'Número de peito' => $line['bib'] ?? '',
                 'Situação da retirada' => RequestOperations::PICKUP[$line['pickupStatus']] ?? '',
                 'Local da retirada' => RequestQueue::pickupLocation(['line' => $line, 'item' => $item]), 'Endereço' => $line['pickup']['address'] ?? '',
@@ -135,6 +136,15 @@ final class RequestView {
             }
             echo '</fieldset>';
         }
+        $additionalAnswer = $current === 'oficial' ? ($item['additionalPickup'] ?? $line['additionalPickup'] ?? '') : '';
+        printf('<label data-additional-pickup%s>Possui itens adicionais para retirada?<select name="additionalPickup"%s>',
+            $current === 'oficial' ? '' : ' hidden', $current === 'oficial' ? '' : ' disabled');
+        foreach (['' => 'Não informado', 'yes' => 'Sim', 'no' => 'Não'] as $key => $label) {
+            printf('<option value="%s"%s>%s</option>', esc_attr($key), selected($additionalAnswer, $key, false), esc_html($label));
+        }
+        printf('</select></label><label data-additional-pickup-details%s>Quais itens adicionais deverão ser retirados?<textarea name="additionalPickupDetails" maxlength="%d"%s>%s</textarea></label>',
+            $additionalAnswer === 'yes' ? '' : ' hidden', AdditionalPickup::LIMIT,
+            $additionalAnswer === 'yes' ? ' required' : ' disabled', esc_textarea($item['additionalPickupDetails'] ?? $line['additionalPickupDetails'] ?? ''));
         echo '<p>Esta edição é operacional. A alteração não realizará ajustes financeiros automáticos.</p>';
         echo '<label>Justificativa <textarea name="justification" maxlength="500"></textarea></label>';
         echo '<p role="status" data-edit-status></p>';

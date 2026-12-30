@@ -83,6 +83,11 @@ final class RequestEdit {
             $item[$key] = $value;
         }
         if (!$mode) $item = $oldChoices;
+        $additionalPickup = $modality === 'oficial'
+            ? AdditionalPickup::clean($input + ($changed ? [] : $oldItem + $line), false, true)
+            : ($changed ? ['additionalPickup' => '', 'additionalPickupDetails' => ''] : []);
+        if (is_wp_error($additionalPickup)) return $additionalPickup;
+        $item = array_replace($item, $additionalPickup);
         if ($changed) $item += array_fill_keys(['registration', 'membership', 'kit', 'kitType', 'size'], '');
         $oldCpf = Identity::digits($line['cpf'] ?? $oldPerson['cpf'] ?? '');
         $cpfChanged = $oldCpf !== $person['cpf'];
@@ -119,7 +124,7 @@ final class RequestEdit {
         if ($changed || ($item['pickup'] ?? '') !== ($oldChoices['pickup'] ?? '')) {
             $pickup = array_column($mode['pickups'] ?? [], null, 'label')[$item['pickup'] ?? ''] ?? null;
         }
-        $patch = array_intersect_key($item, array_flip(['modality', 'registration', 'membership', 'kit', 'kitType', 'distance', 'size']))
+        $patch = $additionalPickup + array_intersect_key($item, array_flip(['modality', 'registration', 'membership', 'kit', 'kitType', 'distance', 'size']))
             + ['participant' => $person['name'], 'cpf' => $person['cpf'], 'personEdit' => $person, 'itemEdit' => $item, 'pickup' => $pickup];
         $previousReferences = [];
         if ($changed || $cpfChanged) {

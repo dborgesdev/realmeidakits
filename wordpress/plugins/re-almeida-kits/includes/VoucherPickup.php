@@ -44,9 +44,12 @@ final class VoucherPickup {
         $voucher = VoucherRepository::get((int) $row->id, (int) $voucher->line_index);
         $snapshot = json_decode($row->snapshot, true) ?: [];
         $line = RequestOperations::line($row, $snapshot, (int) $voucher->line_index) ?? [];
+        [, $item] = $line ? RequestQueue::item($snapshot, $line) : [[], []];
         return ['token' => $voucher->token, 'code' => VoucherRepository::code($voucher), 'request' => (int) $row->id, 'participant' => $line['participant'] ?? '',
             'race' => $line['race'] ?? '', 'modality' => ($line['modality'] ?? '') === 'appai' ? 'APPAI' : 'Kit Oficial',
             'bib' => $line['bib'] ?? '',
+            'additionalPickup' => AdditionalPickup::label($line + $item),
+            'shirt' => $item['size'] ?? $line['size'] ?? '',
             'state' => $voucher->state, 'label' => Vouchers::STATES[$voucher->state],
             'reason' => PickupStaff::restricted() ? 'Consulte a situação do voucher antes de confirmar a retirada.' : $voucher->reason,
             'collectedAt' => $voucher->collected_at ? $voucher->collected_at . 'Z' : null,

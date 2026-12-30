@@ -763,6 +763,8 @@
       }
       if (f.choices) {
         const group = node("fieldset");
+        // The legend labels the group, so the generic field label is redundant.
+        label.remove();
         group.append(node("legend", f.label));
         const choices = [...new Set([...f.choices, ...data[key]])];
         for (const size of choices) {

@@ -12,6 +12,8 @@ import {
   preferModality,
 } from "../src/state/selectionRules.ts";
 import {
+  additionalPickupIssue,
+  additionalPickupLabel,
   optionsReady,
   personReady,
   documentsReady,
@@ -132,6 +134,7 @@ function configured(race, mode = "oficial") {
   const item = makeSelection(race, mode);
   return {
     ...item,
+    additionalPickup: "no",
     registration: "TEST-INSCRICAO",
     membership: "101",
     distance: race.distances[0],
@@ -140,6 +143,36 @@ function configured(race, mode = "oficial") {
     size: race.modalities.find((m) => m.id === item.modality).sizes[0] || "",
   };
 }
+
+test("additional pickup is explicit and exclusive to Kit Oficial", () => {
+  const item = makeSelection(rio, "oficial");
+  assert.equal(additionalPickupIssue(item), "additionalPickup");
+  assert.equal(additionalPickupLabel(item), "Não informado");
+  assert.equal(
+    additionalPickupIssue({
+      ...item,
+      additionalPickup: "yes",
+      additionalPickupDetails: " ",
+    }),
+    "additionalPickupDetails",
+  );
+  const complete = {
+    ...item,
+    additionalPickup: "yes",
+    additionalPickupDetails: "Meias de demonstração",
+  };
+  assert.equal(additionalPickupIssue(complete), undefined);
+  assert.equal(additionalPickupIssue(makeSelection(rio, "appai")), undefined);
+  assert.equal(
+    changeSelection(complete, { modality: "appai" }, rio)
+      .additionalPickupDetails,
+    undefined,
+  );
+  assert.equal(
+    additionalPickupLabel({ ...complete, additionalPickup: "no" }),
+    "Não",
+  );
+});
 
 function completeDraft(count = 1) {
   let d = resizeParticipants(initialDraft(), count);
