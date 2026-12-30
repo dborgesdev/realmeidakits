@@ -4,7 +4,7 @@ defined('ABSPATH') || exit;
 
 final class KitRelease {
     public const PHYSICAL_PICKUP = false;
-    public const FIELDS = ['race' => 'Corrida', 'cpf' => 'CPF', 'bib' => 'Número de peito', 'registration' => 'Matrícula / Inscrição / Pedido'];
+    public const FIELDS = ['race' => 'Corrida', 'cpf' => 'CPF', 'bib' => 'Número de peito', 'registration' => 'Matrícula / Inscrição / Pedido', 'name' => 'Nome do participante'];
 
     public static function key(string $value): string {
         return trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower(remove_accents($value))));
@@ -12,6 +12,7 @@ final class KitRelease {
 
     public static function mapping(array $header): array {
         $aliases = [
+            'name' => ['nome', 'nome completo', 'nome do participante', 'participante'],
             'race' => ['corrida', 'evento', 'nome da corrida'],
             'cpf' => ['cpf', 'cpf do participante', 'cpf participante'],
             'bib' => ['numero de peito', 'n de peito', 'n peito', 'no de peito', 'numero peito', 'n do peito'],
@@ -81,6 +82,11 @@ final class KitRelease {
         return self::key($name);
     }
 
+    public static function races(): array {
+        return get_posts(['post_type' => 'corrida', 'post_status' => ['publish', 'draft', 'private', 'future'],
+            'numberposts' => -1, 'orderby' => 'title', 'order' => 'ASC']);
+    }
+
     public static function preview(array $draft): array {
         $map = $draft['map'];
         $inputs = $draft['rows'];
@@ -90,8 +96,9 @@ final class KitRelease {
             if (Identity::cpf($cpf)) $cpfs[$cpf] = true;
         }
         $matches = self::find($cpfs);
-        $raceIds = [];
-        foreach (get_posts(['post_type' => 'corrida', 'post_status' => ['publish', 'draft', 'private', 'future'], 'numberposts' => -1]) as $race) {
+        $raceIds = $raceNames = [];
+        foreach (self::races() as $race) {
+            $raceNames[$race->ID] = $race->post_title;
             $raceIds[self::raceKey($race->post_title)][(string) $race->ID] = true;
         }
         foreach ($matches as $entries) foreach ($entries as $entry) {
@@ -100,24 +107,34 @@ final class KitRelease {
         $result = $registrations = $numbers = $assignments = $requests = [];
         foreach ($inputs as $number => $cells) {
             $edit = $draft['edits'][$number] ?? [];
-            $cpf = self::cpf($edit['cpf'] ?? $cells[$map['cpf']] ?? '');
-            $race = $edit['race'] ?? $cells[$map['race']] ?? '';
+            $cpfInput = $edit['cpf'] ?? $cells[$map['cpf']] ?? '';
+            $cpf = self::cpf($cpfInput);
+            $raceId = $edit['raceId'] ?? '';
+            $race = $raceNames[$raceId] ?? $edit['race'] ?? $cells[$map['race']] ?? '';
             $registration = $edit['registration'] ?? $cells[$map['registration'] ?? ''] ?? '';
             $bib = $edit['bib'] ?? ($cells[$map['bib']] ?? '');
-            $item = ['row' => $number, 'race' => $race, 'bib' => $bib, 'existing' => '', 'issues' => [], 'candidates' => []];
+            $item = ['row' => $number, 'race' => $race, 'bib' => $bib, 'existing' => '', 'issues' => [], 'candidates' => [],
+                'importedName' => $cells[$map['name'] ?? ''] ?? '', 'importedCpf' => $cells[$map['cpf']] ?? '',
+                'importedRegistration' => $cells[$map['registration'] ?? ''] ?? '', 'importedRace' => $cells[$map['race']] ?? '',
+                'importedBib' => $cells[$map['bib']] ?? '', 'cpfInput' => $cpfInput, 'registrationInput' => $registration,
+                'raceSelection' => $raceId, 'ignored' => !empty($draft['ignored'][$number])];
             $result[$number] = &$item;
+            if ($item['ignored']) { unset($item); continue; }
             $validBib = preg_match('/^[0-9]{1,32}$/D', $bib) && RequestOperations::bibKey($bib) !== '0';
-            if (!$validBib) $item['issues'][] = $bib === '' ? 'Número de peito ausente.' : 'Número de peito inválido.';
+            if (!$validBib) {
+                $item['fixBib'] = true;
+                $item['issues'][] = $bib === '' ? 'Número de peito ausente.' : 'Número de peito inválido.';
+            }
             try {
-                if (!Identity::cpf($cpf)) { $item['issues'][] = 'CPF inválido ou ausente.'; continue; }
-                $ids = $raceIds[self::raceKey($race)] ?? [];
-                if (!$ids) { $item['issues'][] = 'Corrida não identificada.'; continue; }
+                if (!Identity::cpf($cpf)) { $item['fixIdentity'] = true; $item['issues'][] = 'CPF inválido ou ausente.'; continue; }
+                $ids = $raceId === '' ? ($raceIds[self::raceKey($race)] ?? []) : (isset($raceNames[$raceId]) ? [$raceId => true] : []);
+                if (!$ids) { $item['fixIdentity'] = true; $item['issues'][] = 'Corrida não identificada.'; continue; }
                 $candidates = [];
                 foreach ($matches[$cpf] ?? [] as $entry) {
                     if (!isset($ids[$entry['line']['raceId']])) continue;
                     $candidates[$entry['request'] . ':' . $entry['index']] = $entry;
                 }
-                if (!$candidates) { $item['issues'][] = 'Inscrição não localizada pelo CPF e pela corrida.'; continue; }
+                if (!$candidates) { $item['fixIdentity'] = $item['canIgnore'] = true; $item['issues'][] = 'Inscrição não localizada pelo CPF e pela corrida.'; continue; }
                 $confirmed = array_filter($candidates, static function ($entry) use ($registration) {
                     return $registration !== '' && ($registration === $entry['registration'] ||
                         ($entry['registration'] === '' && $registration === (string) $entry['order']));
@@ -127,10 +144,13 @@ final class KitRelease {
                 if (!$entry && count($confirmed) === 1) $entry = reset($confirmed);
                 if (!$entry && count($ids) === 1 && count($candidates) === 1 && $registration === '') $entry = reset($candidates);
                 if (!$entry) {
+                    $item['fixIdentity'] = true;
                     foreach ($candidates as $key => $candidate) {
                         $row = $requests[$candidate['request']] ??= KitOrderRepository::get($candidate['request']);
                         if ($row && self::reason($row, json_decode($row->snapshot, true) ?: [], $candidate['line']) === '') {
-                            $item['candidates'][$key] = [$candidate['line']['participant'], $candidate['line']['race'], $candidate['registration']];
+                            $item['candidates'][$key] = [$candidate['line']['participant'], $candidate['line']['race'],
+                                ($candidate['line']['modality'] ?? '') === 'appai' ? 'APPAI' : 'Kit Oficial',
+                                'Inscrição: ' . ($candidate['registration'] ?: '—'), 'Pedido: ' . $candidate['order']];
                         }
                     }
                     $item['issues'][] = count($candidates) > 1 || count($ids) > 1 ? 'Associação ambígua. Selecione a inscrição correta.' : 'Identificador da inscrição divergente. Confira e selecione explicitamente.';
@@ -150,6 +170,7 @@ final class KitRelease {
                     $assignments[$raceId] ??= RequestOperations::bibAssignments($raceId)[$raceId] ?? [];
                     foreach ($assignments[$raceId][$bibKey] ?? [] as $other) {
                         if ($other['request'] . ':' . $other['line'] !== $key) {
+                            $item['fixBib'] = true;
                             $item['issues'][] = 'Número de peito já atribuído a outra inscrição desta corrida.';
                             $otherRow = $requests[$other['request']] ??= KitOrderRepository::get($other['request']);
                             if ($otherRow) {
@@ -163,11 +184,15 @@ final class KitRelease {
                     $item['issues'] = array_values(array_unique($item['issues']));
                 }
                 if ($item['existing'] !== '' && $bib !== $item['existing'] && ($edit['replace'] ?? '') !== $item['existing']) {
+                    $item['fixBib'] = $item['replaceBib'] = true;
                     $item['issues'][] = 'O número informado difere do registrado. Confirme a substituição.';
                 }
                 $row = $requests[$entry['request']] ??= KitOrderRepository::get($entry['request']);
                 $reason = $row ? self::reason($row, json_decode($row->snapshot, true) ?: [], $line) : 'Solicitação indisponível.';
-                if ($reason !== '') $item['issues'][] = $reason;
+                if ($reason !== '') {
+                    $item['eligibilityIssue'] = true;
+                    $item['issues'][] = $reason;
+                }
                 $voucher = VoucherRepository::get($entry['request'], $entry['index']);
                 $item['notify'] = empty($line['kitRelease']) && ($voucher->mail_state ?? '') !== 'sent';
                 if (($voucher->state ?? '') === 'released' && $bib === $item['existing'] && $bib !== '') $item['unchanged'] = true;
@@ -180,10 +205,14 @@ final class KitRelease {
             }
         }
         foreach ($registrations as $duplicates) if (count($duplicates) > 1) {
-            foreach ($duplicates as $number) $result[$number]['issues'][] = 'Inscrição repetida na planilha.';
+            foreach ($duplicates as $number) {
+                $result[$number]['fixIdentity'] = true;
+                $result[$number]['issues'][] = 'Inscrição repetida na planilha.';
+            }
         }
         foreach ($numbers as $race) foreach ($race as $duplicates) if (count($duplicates) > 1) {
             foreach ($duplicates as $number) {
+                $result[$number]['fixBib'] = true;
                 $result[$number]['issues'][] = 'Número de peito repetido na planilha para esta corrida.';
                 foreach ($duplicates as $other) {
                     if ($other === $number) continue;

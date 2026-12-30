@@ -13,7 +13,6 @@ final class KitReleaseAdmin {
             $key = self::option($user);
             Accounts::locked($key, static function () use ($key): void {
                 $draft = get_option($key, []);
-                if (!empty($draft['expires']) && $draft['expires'] <= time()) { delete_option($key); $draft = []; }
                 if (!empty($draft['expires']) && $draft['expires'] <= time()) delete_option($key);
             });
         });
@@ -49,6 +48,7 @@ final class KitReleaseAdmin {
                     if ($command === 'continue') return true;
                     return Identity::error('Existe uma importação em processamento.');
                 }
+                if (!empty($draft['expires']) && $draft['expires'] <= time()) { delete_option($key); $draft = []; }
                 if ($command === 'upload') {
                     if ($draft) return Identity::error('Cancele a preparação existente antes de enviar outro arquivo.');
                     $file = $_FILES['workbook'] ?? [];
@@ -62,11 +62,16 @@ final class KitReleaseAdmin {
                     unset($rows[array_key_first($rows)]);
                     $columns = [];
                     foreach ($rows as $cells) $columns += $cells;
-                    $labels = $header;
+                    $map = KitRelease::mapping($header);
+                    if (!isset($map['name']) && !isset($header['E']) && isset($columns['E']) &&
+                        ($map['race'] ?? '') === 'A' && ($map['cpf'] ?? '') === 'D' && ($map['bib'] ?? '') === 'I' &&
+                        KitRelease::key($header['G'] ?? '') === 'km' && KitRelease::key($header['H'] ?? '') === 'contato') {
+                        $map['name'] = 'E';
+                    }
                     $expires = time() + DAY_IN_SECONDS;
                     wp_schedule_single_event($expires, self::ACTION . '_expire', [$user]);
-                    $draft = ['id' => wp_generate_uuid4(), 'header' => $labels, 'columns' => array_keys($labels + $columns),
-                        'expires' => $expires, 'map' => KitRelease::mapping($header), 'edits' => [], 'rows' => $rows];
+                    $draft = ['id' => wp_generate_uuid4(), 'header' => $header, 'columns' => array_keys($header + $columns),
+                        'expires' => $expires, 'map' => $map, 'edits' => [], 'rows' => $rows];
                 } elseif (!$draft || self::text('batch') !== $draft['id']) {
                     return Identity::error('A preparação mudou. Recarregue a página.');
                 } elseif ($command === 'cancel') {
@@ -79,24 +84,51 @@ final class KitReleaseAdmin {
                         if ($column !== '' && in_array($column, $draft['columns'], true)) $map[$field] = $column;
                     }
                     if (!self::mapped($map) || count($map) !== count(array_unique($map))) return Identity::error('Selecione colunas distintas para corrida, CPF e número de peito.');
+                    if (array_diff_key($map, ['name' => true]) != array_diff_key($draft['map'], ['name' => true])) {
+                        $draft['edits'] = [];
+                        unset($draft['ignored']);
+                    }
                     $draft['map'] = $map;
-                    $draft['edits'] = [];
+                } elseif ($command === 'ignore' && self::text('confirmed') === 'yes' && self::mapped($draft['map'])) {
+                    $selection = self::text('row') !== '' ? [self::text('row')] : ($_POST['external_rows'] ?? []);
+                    if (!is_array($selection) || !$selection || count($selection) > 1000) return Identity::error('Selecione os registros externos.');
+                    $preview = KitRelease::preview($draft);
+                    foreach ($selection as $number) {
+                        if (!is_string($number) || !ctype_digit($number) || empty($preview[(int) $number]['canIgnore'])) {
+                            return Identity::error('A seleção mudou. Confira as inscrições não localizadas.');
+                        }
+                        $draft['ignored'][(int) $number] = true;
+                    }
+                } elseif ($command === 'undo-ignore') {
+                    unset($draft['ignored'][absint(self::text('row'))]);
                 } elseif ($command === 'edit') {
                     $row = absint(self::text('row'));
-                    if (!isset($draft['rows'][$row]) || !self::mapped($draft['map'])) return Identity::error('Linha indisponível.');
+                    if (!isset($draft['rows'][$row]) || !self::mapped($draft['map']) || !empty($draft['ignored'][$row])) return Identity::error('Linha indisponível.');
                     $edit = $draft['edits'][$row] ?? [];
-                    foreach (['cpf', 'race', 'registration'] as $field) {
-                        $value = self::text($field);
-                        if ($value !== '') $edit[$field] = mb_substr(sanitize_text_field($value), 0, 256);
+                    foreach (['cpf', 'registration', 'bib', 'choice'] as $field) {
+                        if (isset($_POST[$field])) $edit[$field] = mb_substr(sanitize_text_field(self::text($field)), 0, $field === 'bib' ? 32 : 256);
                     }
-                    $draft['edits'][$row] = array_replace($edit, ['bib' => substr(self::text('bib'), 0, 32), 'choice' => self::text('choice'),
-                        'replace' => self::text('confirm_replace') === 'yes' ? self::text('existing') : '']);
+                    if (self::text('race_id') !== '') {
+                        $race = self::text('race_id');
+                        if (!ctype_digit($race) || !in_array((int) $race, array_map('intval', wp_list_pluck(KitRelease::races(), 'ID')), true)) {
+                            return Identity::error('Selecione uma corrida cadastrada.');
+                        }
+                        $edit['raceId'] = $race;
+                    }
+                    if (isset($_POST['existing'])) $edit['replace'] = self::text('confirm_replace') === 'yes' ? self::text('existing') : '';
+                    $draft['edits'][$row] = $edit;
                 } elseif ($command === 'confirm' && self::text('confirmed') === 'yes' && self::mapped($draft['map'])) {
                     $preview = KitRelease::preview($draft);
-                    if (array_filter($preview, static fn($item) => (bool) $item['issues'])) return Identity::error('A conferência encontrou pendências. Revise a prévia atualizada.');
                     if (!hash_equals(self::signature($preview), self::text('signature'))) return Identity::error('A conferência mudou. Revise o resumo e confirme novamente.');
-                    $draft = ['id' => $draft['id'], 'pending' => true, 'total' => count($preview), 'results' => [],
-                        'items' => array_filter($preview, static fn($item) => empty($item['unchanged']))];
+                    $items = array_filter($preview, static fn($item) => !$item['ignored'] && !$item['issues'] && empty($item['unchanged']));
+                    $ignored = array_filter($preview, static fn($item) => $item['ignored']);
+                    if (!$items && !$ignored) return Identity::error('A conferência não tem registros prontos para confirmar.');
+                    $held = array_filter($preview, static fn($item) => (bool) $item['issues']);
+                    $draft['rows'] = array_intersect_key($draft['rows'], $items + $held);
+                    $draft['edits'] = array_intersect_key($draft['edits'], $draft['rows']);
+                    unset($draft['ignored']);
+                    $draft = ['id' => wp_generate_uuid4(), 'pending' => true, 'total' => count($preview), 'results' => [],
+                        'items' => $items, 'held' => count($held), 'ignored' => array_keys($ignored), 'resume' => $draft];
                 } else {
                     return Identity::error('Confirme a operação na tela de conferência.');
                 }
@@ -166,10 +198,20 @@ final class KitReleaseAdmin {
                 }
                 $historyKey = self::ACTION . '_history_' . $batch['id'];
                 $summary = ['at' => current_time('mysql'), 'actor' => $user, 'total' => $batch['total'],
-                    'unchanged' => $batch['total'] - count($batch['items']), 'results' => $batch['results'], 'mail' => $batch['mail'] ?? [],
+                    'unchanged' => $batch['total'] - count($batch['items']) - ($batch['held'] ?? 0) - count($batch['ignored'] ?? []),
+                    'ignored' => $batch['ignored'] ?? [], 'held' => $batch['held'] ?? 0, 'results' => $batch['results'], 'mail' => $batch['mail'] ?? [],
                     'retry' => array_map(static fn($items) => array_column($items, 'index'), array_filter($groups,
                         static fn($request) => empty($batch['mail'][$request]), ARRAY_FILTER_USE_KEY))];
-                if (add_option($historyKey, $summary, '', false) || get_option($historyKey)) delete_option($key);
+                if (!add_option($historyKey, $summary, '', false) && !get_option($historyKey)) return;
+                $resume = $batch['resume'] ?? [];
+                $resume['rows'] = array_diff_key($resume['rows'] ?? [], array_filter($batch['results'], static fn($result) => $result === true));
+                if (!$resume['rows']) { delete_option($key); return; }
+                $resume['id'] = wp_generate_uuid4();
+                $resume['edits'] = array_intersect_key($resume['edits'], $resume['rows']);
+                $resume['expires'] = time() + DAY_IN_SECONDS;
+                if (update_option($key, $resume, false)) {
+                    wp_schedule_single_event($resume['expires'], self::ACTION . '_expire', [$user]);
+                }
             });
         } finally {
             wp_set_current_user($original);
@@ -229,9 +271,9 @@ final class KitReleaseAdmin {
         return ['Seu kit está disponível para retirada — ' . mb_substr(implode(', ', array_keys($races)), 0, 192), $body];
     }
 
-    private static function form(string $command, string $batch = '', bool $upload = false): void {
-        printf('<form method="post" action="%s"%s><input type="hidden" name="action" value="%s"><input type="hidden" name="command" value="%s"><input type="hidden" name="batch" value="%s">',
-            esc_url(admin_url('admin-post.php')), $upload ? ' enctype="multipart/form-data"' : '', self::ACTION, esc_attr($command), esc_attr($batch));
+    private static function form(string $command, string $batch = '', bool $upload = false, string $id = ''): void {
+        printf('<form method="post" action="%s"%s%s><input type="hidden" name="action" value="%s"><input type="hidden" name="command" value="%s"><input type="hidden" name="batch" value="%s">',
+            esc_url(admin_url('admin-post.php')), $upload ? ' enctype="multipart/form-data"' : '', $id ? ' id="' . esc_attr($id) . '"' : '', self::ACTION, esc_attr($command), esc_attr($batch));
         wp_nonce_field(self::ACTION);
     }
 
@@ -245,7 +287,7 @@ final class KitReleaseAdmin {
                 printf('<div class="notice notice-error"><p>%s</p></div>', esc_html($notice));
             }
             $draft = get_option($key, []);
-            if (!$draft) {
+            if (!$draft || (!empty($draft['expires']) && $draft['expires'] <= time())) {
                 echo '<p>Importe a planilha devolvida pela organização para registrar os números de peito e liberar os kits.</p>';
                 echo '<div class="card"><h2>Importar planilha de conferência</h2>';
                 self::form('upload', '', true);
@@ -271,11 +313,14 @@ final class KitReleaseAdmin {
     private static function prepare(array $draft): void {
         echo '<h2>Resultado da conferência</h2><details' . (self::mapped($draft['map']) ? '' : ' open') . '><summary>Selecionar colunas</summary>';
         self::form('map', $draft['id']);
+        $samples = [];
+        foreach ($draft['rows'] as $cells) $samples += $cells;
         foreach (KitRelease::FIELDS as $field => $label) {
             printf('<p><label>%s <select name="%s"><option value="">Selecione</option>', esc_html($label), esc_attr($field));
             foreach ($draft['columns'] as $column) {
                 printf('<option value="%s"%s>%s</option>', esc_attr($column), selected($column, $draft['map'][$field] ?? '', false),
-                    esc_html($column . ' — ' . ($draft['header'][$column] ?? 'Sem cabeçalho')));
+                    esc_html($column . ' — ' . ($draft['header'][$column] ?? 'Sem cabeçalho') .
+                        (!isset($draft['header'][$column]) && isset($samples[$column]) ? ' · Ex.: ' . mb_strimwidth($samples[$column], 0, 50, '…') : '')));
             }
             echo '</select></label></p>';
         }
@@ -284,8 +329,10 @@ final class KitReleaseAdmin {
         $preview = KitRelease::preview($draft);
         $issues = array_filter($preview, static fn($item) => (bool) $item['issues']);
         $unchanged = array_filter($preview, static fn($item) => !$item['issues'] && !empty($item['unchanged']));
+        $ignored = array_filter($preview, static fn($item) => $item['ignored']);
+        $ready = count($preview) - count($issues) - count($unchanged) - count($ignored);
         echo '<dl class="rak-release-totals">';
-        foreach (['Registros encontrados' => count($preview), 'Prontos para liberar' => count($preview) - count($issues) - count($unchanged),
+        foreach (['Registros encontrados' => count($preview), 'Prontos para liberar' => $ready,
             'Sem alterações' => count($unchanged), 'Pendências' => count($issues)] as $label => $count) {
             printf('<div><dt>%s</dt><dd>%d</dd></div>', esc_html($label), $count);
         }
@@ -295,12 +342,21 @@ final class KitReleaseAdmin {
             echo '<h3>Pendências identificadas</h3>';
             $pages = (int) ceil(count($issues) / 25);
             $page = min($pages, max(1, absint($_GET['issue_page'] ?? 1)));
+            $visible = array_slice($issues, ($page - 1) * 25, 25);
+            $bulk = (bool) array_filter($visible, static fn($item) => !empty($item['canIgnore']));
+            if ($bulk) {
+                echo '<div class="rak-release-actions">';
+                self::form('ignore', $draft['id'], false, 'rak-release-bulk');
+                echo '<label><input type="checkbox" name="confirmed" value="yes" required> Confirmo que os selecionados são registros externos.</label><button class="button">Ignorar selecionados</button></form></div>';
+            }
             echo '<div class="rak-release-issues" role="region" aria-label="Pendências identificadas" tabindex="0"><table class="widefat striped"><thead><tr>';
+            if ($bulk) echo '<th scope="col">Selecionar</th>';
             foreach (['Linha', 'Participante', 'Corrida', 'Nº de peito', 'Motivo do conflito', 'Ação corretiva'] as $heading) {
                 printf('<th scope="col">%s</th>', esc_html($heading));
             }
             echo '</tr></thead><tbody>';
-            foreach (array_slice($issues, ($page - 1) * 25, 25) as $item) self::issue($draft, $item);
+            $races = KitRelease::races();
+            foreach ($visible as $item) self::issue($draft, $item, $races, $bulk);
             echo '</tbody></table></div>';
             if ($pages > 1) {
                 echo '<nav class="rak-release-pagination" aria-label="Páginas de pendências">';
@@ -311,51 +367,106 @@ final class KitReleaseAdmin {
                 echo '</nav>';
             }
         }
-        self::actions($draft, self::signature($preview), (bool) $issues);
+        if ($ignored) {
+            echo '<details><summary>Registros externos ignorados</summary>';
+            foreach ($ignored as $item) {
+                self::form('undo-ignore', $draft['id']);
+                printf('<p>Linha %d · %s · %s <button class="button button-small" name="row" value="%d">Desfazer</button></p></form>',
+                    $item['row'], esc_html($item['importedName'] ?: '—'), esc_html($item['race'] ?: '—'), $item['row']);
+            }
+            echo '</details>';
+        }
+        self::actions($draft, self::signature($preview), $ready, count($issues), count($ignored), count($unchanged));
     }
 
-    private static function actions(array $draft, string $signature = '', bool $blocked = false): void {
+    private static function actions(array $draft, string $signature = '', int $ready = 0, int $pending = 0, int $ignored = 0, int $unchanged = 0): void {
         echo '<div class="rak-release-actions">';
         if ($signature !== '') {
             self::form('confirm', $draft['id']);
-            printf('<input type="hidden" name="signature" value="%s"><label><input type="checkbox" name="confirmed" value="yes" required %s> Confirmo a liberação dos kits conferidos.</label><button class="button button-primary" %s>Confirmar liberação</button></form>',
-                esc_attr($signature), disabled($blocked, true, false), disabled($blocked, true, false));
+            $blocked = $ready === 0 && $ignored === 0;
+            printf('<input type="hidden" name="signature" value="%s"><label><input type="checkbox" name="confirmed" value="yes" required %s> Confirmo: %d para liberar, %d pendente(s), %d ignorado(s) e %d sem alterações.</label><button class="button button-primary" %s>%s</button></form>',
+                esc_attr($signature), disabled($blocked, true, false), $ready, $pending, $ignored, $unchanged,
+                disabled($blocked, true, false), ($ready || !$ignored) ? 'Confirmar liberação' : 'Confirmar registros ignorados');
         }
         self::form('cancel', $draft['id']);
         echo '<button class="button">Cancelar importação</button></form></div>';
     }
 
-    private static function issue(array $draft, array $item): void {
-        printf('<tr><th scope="row">%d</th><td>%s</td><td>%s</td><td>%s', $item['row'], esc_html($item['name'] ?? '—'),
-            esc_html($item['race'] ?: '—'), esc_html($item['bib'] !== '' ? $item['bib'] : '—'));
-        if ($item['existing'] !== '' && $item['existing'] !== $item['bib']) printf('<small>Registrado: %s</small>', esc_html($item['existing']));
-        echo '</td><td>';
-        foreach ($item['issues'] as $reason) printf('<div>%s</div>', esc_html($reason));
-        if (!empty($item['bibConflicts'])) {
-            printf('<small>Em conflito com: %s</small>', esc_html(implode(', ', array_unique($item['bibConflicts']))));
+    private static function issue(array $draft, array $item, array $races, bool $bulk): void {
+        $row = $item['row'];
+        $editor = 'rak-release-edit-' . $row;
+        $external = !empty($item['canIgnore']);
+        echo '<tr>';
+        if ($bulk) {
+            echo '<td>';
+            if ($external) printf('<input type="checkbox" form="rak-release-bulk" name="external_rows[]" value="%d" aria-label="%s">',
+                $row, esc_attr('Selecionar registro externo da linha ' . $row));
+            echo '</td>';
         }
-        printf('</td><td><details><summary aria-label="%s">Corrigir</summary>', esc_attr('Corrigir linha ' . $item['row']));
-        if (isset($item['request'])) {
+        printf('<th scope="row">%d</th><td>%s</td><td>%s</td><td>%s</td><td>', $row, esc_html($item['importedName'] ?: ($item['name'] ?? '—')),
+            esc_html($item['race'] ?: '—'), esc_html($item['bib'] !== '' ? $item['bib'] : '—'));
+        foreach ($item['issues'] as $reason) printf('<div>%s</div>', esc_html($reason));
+        if (!empty($item['bibConflicts'])) printf('<small>Em conflito com: %s</small>', esc_html(implode(', ', array_unique($item['bibConflicts']))));
+        printf('</td><td><button type="button" class="button" data-rak-release-editor aria-expanded="false" aria-controls="%s" aria-label="%s">Corrigir</button></td></tr>',
+            esc_attr($editor), esc_attr('Corrigir linha ' . $row));
+        printf('<tr id="%s" class="rak-release-editor-row" hidden><td colspan="%d"><div class="rak-release-editor"><h4>Dados recebidos da planilha</h4><dl class="rak-release-fields">',
+            esc_attr($editor), $bulk ? 7 : 6);
+        foreach (['Participante' => 'importedName', 'CPF' => 'importedCpf', 'Corrida' => 'importedRace',
+            'Matrícula ou inscrição' => 'importedRegistration', 'Número de peito' => 'importedBib'] as $label => $field) {
+            printf('<div><dt>%s</dt><dd>%s</dd></div>', esc_html($label), esc_html($item[$field] !== '' ? $item[$field] : '—'));
+        }
+        echo '</dl>';
+        $identity = !empty($item['fixIdentity']);
+        $bib = !empty($item['fixBib']) || $external;
+        $candidates = $item['candidates'];
+        if ($identity || $bib) {
+            echo '<h4>' . ($candidates ? 'Selecionar inscrição' : ($identity ? 'Corrigir identificação' : 'Corrigir número de peito')) . '</h4>';
+            self::form('edit', $draft['id']);
+            printf('<input type="hidden" name="row" value="%d"><div class="rak-release-fields">', $row);
+            if ($candidates) {
+                echo '<label class="rak-release-wide">Inscrição <select name="choice" required><option value="">Selecione</option>';
+                foreach ($candidates as $value => $label) printf('<option value="%s">%s</option>', esc_attr($value), esc_html(implode(' · ', $label)));
+                echo '</select></label>';
+            } elseif ($identity) {
+                printf('<label>CPF <input name="cpf" inputmode="numeric" maxlength="16" value="%s"></label>', esc_attr($item['cpfInput']));
+                self::raceSelect($item, $races);
+                printf('<label>Matrícula ou inscrição <input name="registration" maxlength="256" value="%s"></label>', esc_attr($item['registrationInput']));
+            }
+            if ($bib) {
+                if (!empty($item['replaceBib'])) printf('<label>Número registrado <input value="%s" readonly></label><label>Número importado <input value="%s" readonly></label><input type="hidden" name="existing" value="%s">',
+                    esc_attr($item['existing']), esc_attr($item['importedBib']), esc_attr($item['existing']));
+                printf('<label>Número de peito <input name="bib" inputmode="numeric" maxlength="32" value="%s"></label>', esc_attr($item['bib']));
+            }
+            echo '</div>';
+            if (!empty($item['replaceBib'])) {
+                printf('<p><label><input type="checkbox" name="confirm_replace" value="yes"> Confirmo a substituição do número registrado. Número importado: %s.</label></p>',
+                    esc_html($item['importedBib'] !== '' ? $item['importedBib'] : '—'));
+            }
+            echo '<div class="rak-release-editor-actions"><button class="button button-primary">Revalidar linha</button>';
+            if ($external) printf('<button class="button" form="rak-release-ignore-%d">Ignorar registro externo</button>', $row);
+            echo '</div></form>';
+            if ($external) {
+                self::form('ignore', $draft['id'], false, 'rak-release-ignore-' . $row);
+                printf('<input type="hidden" name="row" value="%d"><input type="hidden" name="confirmed" value="yes"></form>', $row);
+            }
+        }
+        if (isset($item['request']) && ((!$identity && !$bib) || !empty($item['eligibilityIssue']))) {
             $url = add_query_arg(['post_type' => 'corrida', 'page' => 'rak-requests', 'previous' => '1', 'request' => $item['request']], admin_url('edit.php'));
             printf('<p><a target="_blank" rel="noopener" href="%s">Consultar inscrição na Central</a></p>', esc_url($url));
         }
-        self::form('edit', $draft['id']);
-        printf('<input type="hidden" name="row" value="%d"><input type="hidden" name="existing" value="%s"><p><label>Número de peito <input name="bib" inputmode="numeric" maxlength="32" value="%s"></label></p>',
-            $item['row'], esc_attr($item['existing']), esc_attr($item['bib']));
-        echo '<details><summary>Corrigir identificação da linha</summary>';
-        foreach (['cpf' => 'CPF correto', 'race' => 'Nome exato da corrida', 'registration' => 'Matrícula ou inscrição correta'] as $field => $label) {
-            printf('<p><label>%s <input name="%s" maxlength="256"></label></p>', esc_html($label), esc_attr($field));
+        echo '</div></td></tr>';
+    }
+
+    private static function raceSelect(array $item, array $races): void {
+        $selection = $item['raceSelection'];
+        if ($selection === '') {
+            $matches = array_filter($races, static fn($race) => KitRelease::key($race->post_title) === KitRelease::key($item['race']));
+            if (count($matches) === 1) $selection = (string) reset($matches)->ID;
         }
-        echo '</details>';
-        if ($item['existing'] !== '') echo '<p><label><input type="checkbox" name="confirm_replace" value="yes"> Confirmo a substituição do número registrado.</label></p>';
-        if ($item['candidates']) {
-            echo '<p><label>Inscrição <select name="choice"><option value="">Selecione</option>';
-            foreach ($item['candidates'] as $value => $label) printf('<option value="%s">%s</option>', esc_attr($value), esc_html(implode(' · ', $label) . ' · ' . $value));
-            echo '</select></label></p>';
-        } else {
-            printf('<input type="hidden" name="choice" value="%s">', esc_attr($draft['edits'][$item['row']]['choice'] ?? ''));
-        }
-        echo '<p><button class="button">Revalidar linha</button></p></form></details></td></tr>';
+        echo '<label>Corrida <select name="race_id"><option value="">Selecione uma corrida</option>';
+        foreach ($races as $race) printf('<option value="%d"%s>%s</option>', $race->ID, selected($selection, (string) $race->ID, false),
+            esc_html($race->post_title . ' (#' . $race->ID . ')'));
+        echo '</select></label>';
     }
 
     private static function history(): void {
@@ -371,8 +482,9 @@ final class KitReleaseAdmin {
             $entry = get_option($key, []);
             if (!$entry) continue;
             $success = count(array_filter($entry['results'], static fn($result) => $result === true));
-            printf('<details><summary>%s · %d registros · %d liberados · %d sem alterações · %d falhas</summary>',
-                esc_html($entry['at']), $entry['total'], $success, $entry['unchanged'], count($entry['results']) - $success);
+            printf('<details><summary>%s · %d registros · %d liberados · %d sem alterações · %d pendentes · %d ignorados · %d falhas</summary>',
+                esc_html($entry['at']), $entry['total'], $success, $entry['unchanged'], $entry['held'] ?? 0, count($entry['ignored'] ?? []), count($entry['results']) - $success);
+            if (!empty($entry['ignored'])) printf('<p>Linhas ignoradas: %s</p>', esc_html(implode(', ', $entry['ignored'])));
             printf('<p>Responsável: %s</p>', esc_html(get_userdata($entry['actor'])->display_name ?? ('Usuário ' . $entry['actor'])));
             foreach ($entry['results'] as $row => $result) {
                 if ($result !== true) printf('<p>Linha %d — %s</p>', $row, esc_html($result));

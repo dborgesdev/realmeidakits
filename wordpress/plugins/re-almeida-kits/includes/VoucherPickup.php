@@ -11,7 +11,10 @@ final class VoucherPickup {
             $screen = add_menu_page('Conferência de retirada', 'Conferir retirada', Vouchers::CAPABILITY, 'rak-pickup', [self::class, 'render'], 'dashicons-yes-alt', 57);
             add_action('load-' . $screen, static function (): void {
                 wp_enqueue_style('rak-pickup', plugins_url('assets/pickup.css', FILE), [], VERSION);
-                if (!KitRelease::PHYSICAL_PICKUP) return;
+                if (!KitRelease::PHYSICAL_PICKUP) {
+                    wp_enqueue_script('rak-kit-release', plugins_url('assets/kit-release.js', FILE), [], VERSION, true);
+                    return;
+                }
                 wp_enqueue_script('rak-jsqr', plugins_url('assets/jsQR.js', FILE), [], '1.4.0', true);
                 wp_enqueue_script('rak-pickup', plugins_url('assets/pickup.js', FILE), ['rak-jsqr'], VERSION, true);
             });

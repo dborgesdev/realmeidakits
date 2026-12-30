@@ -52,3 +52,24 @@
 .rak-release-pagination,.rak-release-actions {margin:10px 0;}
 .rak-release-actions,.rak-release-actions form {display:flex;flex-wrap:wrap;align-items:center;gap:8px;}
 .rak-release-actions input[type="checkbox"] {margin:0 4px 0 0;vertical-align:middle;}
+
+.rak-release-issues .rak-release-editor-row > td {padding:0;background:#f6f7f7;}
+.rak-release-editor {box-sizing:border-box;padding:14px;}
+.rak-release-editor h4 {margin:0 0 8px;}
+.rak-pickup .rak-release-editor form {display:block;margin:0;}
+.rak-pickup .rak-release-editor form[id^="rak-release-ignore-"] {display:none;}
+.rak-release-actions form {margin:0;}
+.rak-release-actions form label,.rak-release-editor form p label {display:flex;align-items:center;gap:5px;}
+.rak-release-editor .button,.rak-release-actions .button {min-height:36px;}
+.rak-release-editor h4:not(:first-child) {border-top:1px solid #dcdcde;padding-top:10px;}
+.rak-release-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:0 0 10px;}
+.rak-release-fields dd {margin:2px 0 0;font-weight:600;}
+.rak-release-fields label {display:grid;gap:3px;}
+.rak-release-fields :is(input,select) {max-width:100%;width:100%;}
+.rak-release-wide {grid-column:1/-1;}
+.rak-release-editor-actions {display:flex;flex-wrap:wrap;gap:8px;}
+@media (max-width: 480px) {
+  .rak-release-editor {width:min(100%,calc(100vw - 54px));position:sticky;left:0;}
+  .rak-release-fields {grid-template-columns:minmax(0,1fr);}
+  .rak-release-editor .button,.rak-release-actions .button {min-height:44px;}
+}
