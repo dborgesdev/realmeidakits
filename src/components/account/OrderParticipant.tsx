@@ -17,6 +17,7 @@ export type OrderLine = {
   documentStatus: keyof typeof documentStatuses;
   pickupStatus: "pending" | "ready" | "collected";
   bib: string | null;
+  cancelled?: boolean;
   documentLine?: number;
   documents?: OrderDocument[];
   voucher?: {
@@ -51,6 +52,7 @@ export default function OrderParticipant({
             <strong>{line.participant}</strong>
           </p>
           <p>{line.modality === "appai" ? "APPAI" : "Kit Oficial"}</p>
+          {line.cancelled && <p><strong>Inscrição cancelada</strong></p>}
           {line.bib && <p>Número de peito {line.bib}</p>}
         </section>
         <section>
@@ -95,9 +97,11 @@ export default function OrderParticipant({
           <p>
             {line.pickupStatus === "collected"
               ? "Realizada"
-              : line.pickupStatus === "ready"
-                ? "Kit liberado"
-                : "Pendente"}
+              : line.cancelled
+                ? "Cancelada"
+                : line.pickupStatus === "ready"
+                  ? "Kit liberado"
+                  : "Pendente"}
           </p>
           {collectedAt && (
             <p>

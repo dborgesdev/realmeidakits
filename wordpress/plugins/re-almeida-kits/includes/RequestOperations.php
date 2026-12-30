@@ -13,6 +13,21 @@ final class RequestOperations {
         return is_array($stored) ? $stored : ['version' => 0, 'lines' => [], 'audit' => []];
     }
 
+    public static function cancelled(array $line, $order = null): bool {
+        return !empty($line['cancelled']) || ($order && $order->has_status('cancelled'));
+    }
+
+    public static function cancelLocked(object $row, int $index, string $reason) {
+        $state = self::read($row);
+        $state['version']++;
+        $state['lines'][$index]['cancelled'] = true;
+        $state['audit'][] = PickupStaff::actor() + ['at' => gmdate('c'), 'line' => $index,
+            'type' => 'registration_cancelled', 'reason' => $reason, 'before' => ['cancelled' => false],
+            'after' => ['cancelled' => true]];
+        return update_user_meta((int) $row->owner_id, '_rak_request_ops_' . $row->id, wp_slash($state))
+            ? true : Identity::error('Não foi possível cancelar a inscrição.', 503);
+    }
+
     public static function lines(object $row, array $snapshot): array {
         $operations = self::read($row);
         return array_map(static function ($line, $index) use ($operations, $row) {
@@ -75,7 +90,7 @@ final class RequestOperations {
         $update = static fn() => Accounts::locked('request_ops_' . $row->id, static function () use ($row, $index, $version, $patch) {
             $snapshot = json_decode($row->snapshot, true);
             $order = RequestQueue::order($row);
-            if (!$order || $order->has_status(['cancelled', 'refunded', 'failed']) || (float) $order->get_total_refunded() > 0) {
+            if (!$order || $order->has_status(['cancelled', 'refunded', 'failed']) || RequestQueue::fullyRefunded($order)) {
                 return Identity::error('Pedido indisponível para análise documental.', 409);
             }
             $current = self::read($row);
@@ -85,6 +100,7 @@ final class RequestOperations {
                 return Identity::error('Estado operacional inválido.');
             }
             $previous = array_replace($line, $current['lines'][$index] ?? []);
+            if (self::cancelled($previous, $order)) return Identity::error('A inscrição está cancelada.', 409);
             $bib = (string) ($patch['bib'] ?? '');
             if ($bib !== '' && $bib !== (string) ($previous['bib'] ?? '')) {
                 try {

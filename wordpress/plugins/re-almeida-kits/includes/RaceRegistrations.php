@@ -78,6 +78,7 @@ final class RaceRegistrations {
                 $state = RequestOperations::read($row);
                 foreach ($snapshot['lines'] ?? [] as $index => $original) {
                     $old = array_replace($original, $state['lines'][$index] ?? []);
+                    if (RequestOperations::cancelled($old)) continue;
                     [$person] = RequestQueue::item($snapshot, $old);
                     $key = Identity::digits($old['cpf'] ?? $person['cpf'] ?? '') . ':' . $old['raceId'];
                     if (isset($pairs[$key])) $matches[$key] = [$old, $index];

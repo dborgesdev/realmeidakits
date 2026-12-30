@@ -41,6 +41,7 @@ final class RequestView {
                 'Tamanho da camiseta' => $item['size'] ?? $line['size'] ?? '',
                 'Itens adicionais para retirada' => AdditionalPickup::label($line + $item),
                 'Número de peito' => $line['bib'] ?? '',
+                'Situação da inscrição' => RequestOperations::cancelled($line, $order) ? 'Cancelada' : '',
                 'Situação da retirada' => RequestOperations::PICKUP[$line['pickupStatus']] ?? '',
                 'Local da retirada' => RequestQueue::pickupLocation(['line' => $line, 'item' => $item]), 'Endereço' => $line['pickup']['address'] ?? '',
                 'Data e hora da retirada' => $line['pickup']['at'] ?? '', 'Orientações' => $line['pickup']['guidance'] ?? '',

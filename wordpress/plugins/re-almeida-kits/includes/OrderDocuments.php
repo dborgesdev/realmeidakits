@@ -32,7 +32,7 @@ final class OrderDocuments {
     }
 
     private static function mayReplace(array $line, string $status): bool {
-        return $line['pickupStatus'] !== 'collected' &&
+        return !RequestOperations::cancelled($line) && $line['pickupStatus'] !== 'collected' &&
             ($status === 'rejected' || $status === 'missing' || $line['documentStatus'] === 'pending_documents');
     }
 
